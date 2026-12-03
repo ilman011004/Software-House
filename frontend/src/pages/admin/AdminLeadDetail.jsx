@@ -1,0 +1,267 @@
+import { useEffect, useState, useCallback } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import {
+  ArrowLeft,
+  Building2,
+  Briefcase,
+  Phone,
+  Mail,
+  MapPin,
+  Globe,
+  Calendar,
+  Paperclip,
+  FilePlus2,
+  Save,
+} from 'lucide-react';
+import { api } from '../../lib/api';
+import { CATEGORY_LABELS, formatDateTimeID, formatIDR, PERSONA_LABELS } from '../../lib/format';
+import { useToast } from '../../context/ToastContext';
+import { StatusBadge } from '../../components/ui/StatusBadge';
+import { DocumentHead } from '../../components/seo/DocumentHead';
+
+const STATUS_OPTIONS = [
+  { value: 'baru', label: 'Pesanan Baru' },
+  { value: 'dihubungi', label: 'Sedang Diskusi' },
+  { value: 'penawaran', label: 'Penawaran Dikirim' },
+  { value: 'menang', label: 'Deal / Disetujui' },
+  { value: 'kalah', label: 'Dibatalkan' },
+];
+
+/**
+ * Halaman Detail Pesanan (/admin/leads/:id) — Terpisah penuh dari daftar pesanan
+ */
+export function AdminLeadDetail() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const toast = useToast();
+
+  const [lead, setLead] = useState(null);
+  const [note, setNote] = useState('');
+  const [error, setError] = useState('');
+
+  const load = useCallback(() => {
+    api
+      .get(`/api/leads/admin/leads/${id}`)
+      .then((d) => {
+        setLead(d.lead);
+        setNote(d.lead?.internal_notes || '');
+      })
+      .catch((e) => setError(e.message));
+  }, [id]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const handleStatusChange = async (status) => {
+    try {
+      const res = await api.patch(`/api/leads/admin/leads/${id}`, { status });
+      setLead(res.lead);
+      const label = STATUS_OPTIONS.find((o) => o.value === status)?.label || status;
+      toast.success(`Status pesanan diperbarui menjadi "${label}".`);
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
+
+  const handleSaveNote = async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api.patch(`/api/leads/admin/leads/${id}`, { internal_notes: note });
+      setLead(res.lead);
+      toast.success('Catatan internal berhasil disimpan.');
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
+
+  if (error) {
+    return (
+      <div className="card p-10 text-center">
+        <p className="text-sm text-rose-700">{error}</p>
+        <Link to="/admin/leads" className="btn-secondary mt-4 text-xs">
+          <ArrowLeft className="h-4 w-4" /> Kembali ke Daftar Pesanan
+        </Link>
+      </div>
+    );
+  }
+
+  if (!lead) {
+    return <div className="py-12 text-center text-sm text-slate-500">Memuat detail pesanan...</div>;
+  }
+
+  const waLink = `https://wa.me/${String(lead.phone || '').replace(/[^0-9]/g, '').replace(/^0/, '62')}?text=${encodeURIComponent(
+    `Halo ${lead.name}, kami telah menerima pesanan "${lead.project_title}" untuk ${lead.company_name || 'usaha Anda'}. Boleh kita diskusikan detailnya?`
+  )}`;
+
+  return (
+    <div className="max-w-4xl space-y-6">
+      <DocumentHead title={`Detail Pesanan ${lead.lead_code} | Dasbor Admin`} />
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link to="/admin/leads" className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-600 hover:text-brand-700">
+          <ArrowLeft className="h-4 w-4" /> Kembali ke Daftar Pesanan
+        </Link>
+        <span className="text-xs text-slate-500">Masuk: {formatDateTimeID(lead.created_at)}</span>
+      </div>
+
+      {/* Header Kartu Pesanan */}
+      <div className="card p-6">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-xs font-bold text-brand-700">{lead.lead_code}</span>
+              <StatusBadge status={lead.status} />
+              <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                {PERSONA_LABELS[lead.persona]}
+              </span>
+              <span className="rounded bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-700">
+                {CATEGORY_LABELS[lead.service_category]}
+              </span>
+            </div>
+            <h1 className="mt-2.5 text-2xl font-extrabold text-slate-900">{lead.project_title}</h1>
+          </div>
+
+          <div className="sm:w-52 shrink-0">
+            <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Status Pesanan
+            </label>
+            <select
+              className="input-field py-2 text-xs font-semibold"
+              value={lead.status}
+              onChange={(e) => handleStatusChange(e.target.value)}
+            >
+              {STATUS_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="mt-5 flex flex-wrap gap-3 border-t border-slate-100 pt-5">
+          <a
+            href={waLink}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
+          >
+            <Phone className="h-4 w-4" /> Hubungi Pemesan via WhatsApp
+          </a>
+          <button
+            type="button"
+            onClick={() => navigate('/admin/penawaran/baru', { state: { fromLead: lead } })}
+            className="btn-primary px-4 py-2.5 text-xs"
+          >
+            <FilePlus2 className="h-4 w-4" /> Buat Penawaran Resmi
+          </button>
+        </div>
+      </div>
+
+      {/* 1. Biodata Perusahaan / Pemesan */}
+      <div className="card p-6">
+        <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-500">
+          1. Biodata Pemesan &amp; Perusahaan / Usaha
+        </h2>
+        <div className="mt-4 grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+          <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5">
+            <p className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500"><Building2 className="h-3.5 w-3.5 text-brand-700" /> Nama PT / Usaha</p>
+            <p className="mt-1 font-bold text-slate-900">{lead.company_name || '-'}</p>
+          </div>
+          <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5">
+            <p className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500"><Briefcase className="h-3.5 w-3.5 text-slate-400" /> Nama PIC &amp; Bidang</p>
+            <p className="mt-1 font-bold text-slate-900">{lead.name}{lead.business_field ? ` • ${lead.business_field}` : ''}</p>
+          </div>
+          <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5">
+            <p className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500"><Phone className="h-3.5 w-3.5 text-emerald-600" /> Nomor WhatsApp</p>
+            <p className="mt-1 font-mono font-bold text-slate-900">{lead.phone}</p>
+          </div>
+          <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5">
+            <p className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500"><Mail className="h-3.5 w-3.5 text-slate-400" /> Email</p>
+            <p className="mt-1 font-semibold text-slate-900 break-all">{lead.email}</p>
+          </div>
+          <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5">
+            <p className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500"><MapPin className="h-3.5 w-3.5 text-slate-400" /> Kota / Lokasi</p>
+            <p className="mt-1 font-semibold text-slate-900">{lead.city || '-'}</p>
+          </div>
+          <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5">
+            <p className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500"><Globe className="h-3.5 w-3.5 text-brand-700" /> Domain Diinginkan</p>
+            <p className="mt-1 font-mono font-bold text-brand-700">{lead.desired_domain || '-'}</p>
+          </div>
+        </div>
+      </div>
+
+      {/* 2. Spesifikasi Web & Kebutuhan */}
+      <div className="card p-6 space-y-5">
+        <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-500">
+          2. Detail Website / Aplikasi yang Diinginkan
+        </h2>
+
+        <div className="grid gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs sm:grid-cols-3">
+          <div>
+            <p className="text-slate-500">Paket / Layanan Dipilih</p>
+            <p className="mt-1 font-bold text-slate-900">{lead.package_slug || CATEGORY_LABELS[lead.service_category]}</p>
+          </div>
+          <div>
+            <p className="flex items-center gap-1 text-slate-500"><Calendar className="h-3.5 w-3.5" /> Target Selesai</p>
+            <p className="mt-1 font-bold text-slate-900">{lead.target_deadline || 'Fleksibel'}</p>
+          </div>
+          <div>
+            <p className="text-slate-500">Estimasi Harga / Anggaran</p>
+            <p className="mt-1 tabular-nums font-extrabold text-emerald-700">
+              {lead.estimated_min_price
+                ? `${formatIDR(lead.estimated_min_price)} – ${formatIDR(lead.estimated_max_price)}`
+                : lead.budget_range || '-'}
+            </p>
+          </div>
+        </div>
+
+        <div>
+          <p className="text-xs font-bold text-slate-700">Deskripsi Kebutuhan &amp; Referensi dari Pembeli:</p>
+          <div className="mt-2 rounded-xl border border-slate-200 bg-white p-4 text-sm leading-relaxed text-slate-800 whitespace-pre-line">
+            {lead.requirements}
+          </div>
+        </div>
+
+        {Array.isArray(lead.features_selected) && lead.features_selected.length > 0 && (
+          <div>
+            <p className="text-xs font-bold text-slate-700">Fitur Tambahan yang Dicentang:</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {lead.features_selected.map((f) => (
+                <span key={f} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1 font-mono text-xs text-slate-800">
+                  {f}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {lead.attachment_name && (
+          <div>
+            <p className="text-xs font-bold text-slate-700">Lampiran File (Logo / Dokumen):</p>
+            <a
+              href={`/api/leads/admin/leads/${lead.id}/attachment`}
+              className="mt-2 inline-flex items-center gap-2 rounded-lg border border-brand-200 bg-brand-50 px-4 py-2 text-xs font-bold text-brand-800 hover:bg-brand-100"
+            >
+              <Paperclip className="h-4 w-4" /> Unduh Lampiran: {lead.attachment_name}
+            </a>
+          </div>
+        )}
+      </div>
+
+      {/* 3. Catatan Internal Admin */}
+      <form onSubmit={handleSaveNote} className="card p-6 space-y-3">
+        <label className="text-sm font-extrabold text-slate-900">Catatan Follow-Up Internal (Khusus Admin)</label>
+        <textarea
+          rows={3}
+          className="input-field text-sm"
+          placeholder="Catat hasil diskusi WhatsApp, kesepakatan harga, atau jadwal meeting..."
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+        />
+        <button type="submit" className="btn-secondary text-xs">
+          <Save className="h-4 w-4" /> Simpan Catatan
+        </button>
+      </form>
+    </div>
+  );
+}
