@@ -76,7 +76,7 @@ function StickyServicesSection({ services }) {
           <div className="lg:sticky lg:top-28 lg:col-span-5 lg:self-start">
             <Reveal>
               <p className="text-xs font-bold uppercase tracking-[0.2em] text-brand-700">Layanan Kami</p>
-              <h2 className="mt-3 text-3xl font-extrabold leading-tight tracking-tight text-[#171321] sm:text-4xl">
+              <h2 className="mt-3 text-3xl font-extrabold leading-tight tracking-tight text-[#1F1610] sm:text-4xl">
                 Satu Studio, dari Desain hingga Sistem Siap Pakai.
               </h2>
               <p className="mt-4 text-sm leading-relaxed text-slate-600 sm:text-base">
@@ -92,7 +92,7 @@ function StickyServicesSection({ services }) {
                   />
                 </div>
                 <div className="space-y-1 text-xs text-slate-500">
-                  <p className="font-semibold text-[#171321]">Pengerjaan Tim Internal</p>
+                  <p className="font-semibold text-[#1F1610]">Pengerjaan Tim Internal</p>
                   <p>100% source code milik Anda • Garansi bug 30 hari</p>
                 </div>
               </div>
@@ -118,7 +118,7 @@ function StickyServicesSection({ services }) {
                   viewport={{ once: true, amount: 0.2 }}
                   transition={{ duration: 0.55, delay: Math.min(idx * 0.05, 0.2), ease: EASE_PREMIUM }}
                   whileHover={{ y: -3 }}
-                  className="group rounded-3xl border border-slate-200/80 bg-[#FCFBFE] p-6 transition hover:border-brand-300 hover:bg-white hover:shadow-lg hover:shadow-brand-950/5 sm:p-7"
+                  className="group rounded-3xl border border-slate-200/80 bg-[#FDFBF8] p-6 transition hover:border-brand-300 hover:bg-white hover:shadow-lg hover:shadow-brand-950/5 sm:p-7"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="flex items-center gap-3.5">
@@ -127,7 +127,7 @@ function StickyServicesSection({ services }) {
                       </span>
                       <div>
                         <span className="font-mono text-[11px] font-semibold text-slate-400">0{idx + 1}</span>
-                        <h3 className="text-lg font-extrabold text-[#171321]">{svc.title}</h3>
+                        <h3 className="text-lg font-extrabold text-[#1F1610]">{svc.title}</h3>
                       </div>
                     </div>
                     <span className="rounded-full border border-brand-100 bg-white px-3.5 py-1.5 text-xs font-bold text-brand-800 tabular-nums">
@@ -186,14 +186,14 @@ function StickyPortfolioReel({ portfolios }) {
   return (
     <section
       ref={containerRef}
-      className="relative border-y border-slate-200/70 bg-[#F7F5FB] lg:h-[235vh]"
+      className="relative border-y border-slate-200/70 bg-[#F5EFE7] lg:h-[235vh]"
     >
       <div className="py-16 lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:justify-center lg:overflow-hidden lg:py-0">
         {/* Header Galeri */}
         <div className="mx-auto flex w-full max-w-7xl flex-wrap items-end justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-brand-700">Portofolio Terpilih</p>
-            <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-[#171321] sm:text-4xl">
+            <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-[#1F1610] sm:text-4xl">
               Karya Nyata yang Mendorong Bisnis Klien.
             </h2>
           </div>
@@ -239,7 +239,7 @@ function StickyPortfolioReel({ portfolios }) {
                         <Clock className="h-3.5 w-3.5 text-brand-600" />
                         {pf.client_name} • {pf.duration_label}
                       </p>
-                      <h3 className="mt-2 text-xl font-extrabold text-[#171321] transition group-hover:text-brand-700">
+                      <h3 className="mt-2 text-xl font-extrabold text-[#1F1610] transition group-hover:text-brand-700">
                         {pf.title}
                       </h3>
                       <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-slate-600">{pf.summary}</p>
@@ -248,7 +248,7 @@ function StickyPortfolioReel({ portfolios }) {
                     <div className="mt-5">
                       <div className="grid grid-cols-3 gap-2">
                         {(pf.results || []).slice(0, 3).map((r) => (
-                          <div key={r.label} className="rounded-xl bg-[#F7F5FB] px-2.5 py-2">
+                          <div key={r.label} className="rounded-xl bg-[#F5EFE7] px-2.5 py-2">
                             <p className="text-sm font-extrabold text-brand-800">{r.metric}</p>
                             <p className="line-clamp-1 text-[10px] text-slate-500">{r.label}</p>
                           </div>
@@ -293,7 +293,7 @@ function StickyPortfolioReel({ portfolios }) {
               </div>
               <div className="p-5">
                 <p className="text-xs text-slate-500">{pf.client_name}</p>
-                <h3 className="mt-1 text-base font-extrabold text-[#171321]">{pf.title}</h3>
+                <h3 className="mt-1 text-base font-extrabold text-[#1F1610]">{pf.title}</h3>
                 <p className="mt-1.5 line-clamp-2 text-xs text-slate-600">{pf.summary}</p>
                 <Link to={`/portofolio/${pf.slug}`} className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-brand-700">
                   Baca Studi Kasus <ArrowUpRight className="h-3.5 w-3.5" />
@@ -356,7 +356,7 @@ export function HomePage() {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.7, ease: EASE_PREMIUM }}
-                className="text-4xl font-extrabold leading-[1.1] tracking-[-0.03em] text-[#171321] sm:text-5xl lg:text-[3.65rem]"
+                className="text-4xl font-extrabold leading-[1.1] tracking-[-0.03em] text-[#1F1610] sm:text-5xl lg:text-[3.65rem]"
               >
                 Software House Profesional untuk Wujudkan{' '}
                 <span className="text-brand-700">Website &amp; Aplikasi</span> Bisnis Anda
@@ -408,7 +408,7 @@ export function HomePage() {
                 className="mt-12 flex flex-wrap items-center gap-x-8 gap-y-3 border-t border-slate-200/80 pt-6 text-xs text-slate-600"
               >
                 <div>
-                  <span className="block text-base font-extrabold text-[#171321] tabular-nums">Rp 2,5 Jt</span>
+                  <span className="block text-base font-extrabold text-[#1F1610] tabular-nums">Rp 2,5 Jt</span>
                   <span>Website mulai dari</span>
                 </div>
                 <div className="hidden h-7 w-px bg-slate-200 sm:block" />
@@ -418,7 +418,7 @@ export function HomePage() {
                 </div>
                 <div className="hidden h-7 w-px bg-slate-200 sm:block" />
                 <div>
-                  <span className="block text-base font-extrabold text-[#171321]">30 Hari</span>
+                  <span className="block text-base font-extrabold text-[#1F1610]">30 Hari</span>
                   <span>Garansi perbaikan bug</span>
                 </div>
               </motion.div>
@@ -448,7 +448,7 @@ export function HomePage() {
             <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.2em] text-brand-700">Paket &amp; Harga</p>
-                <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-[#171321] sm:text-4xl">
+                <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-[#1F1610] sm:text-4xl">
                   Harga Transparan, Tanpa Biaya Tersembunyi.
                 </h2>
                 <p className="mt-2 max-w-xl text-sm text-slate-600">
@@ -456,7 +456,7 @@ export function HomePage() {
                 </p>
               </div>
 
-              <div className="inline-flex flex-wrap gap-1 rounded-full border border-slate-200 bg-[#FAF9FD] p-1">
+              <div className="inline-flex flex-wrap gap-1 rounded-full border border-slate-200 bg-[#FAF7F2] p-1">
                 {[
                   { id: 'website', label: 'Website' },
                   { id: 'mobile', label: 'Mobile App' },
@@ -506,7 +506,7 @@ export function HomePage() {
                   whileHover={{ y: -5, transition: { type: 'spring', stiffness: 300, damping: 24 } }}
                   className={`flex flex-col justify-between rounded-3xl border p-7 transition ${
                     pkg.is_featured
-                      ? 'border-brand-500 bg-[#FCFBFF] shadow-lg shadow-brand-950/8 ring-1 ring-brand-200'
+                      ? 'border-brand-500 bg-[#FDFBF8] shadow-lg shadow-brand-950/8 ring-1 ring-brand-200'
                       : 'border-slate-200/80 bg-white hover:border-brand-300 hover:shadow-md'
                   }`}
                 >
@@ -520,10 +520,10 @@ export function HomePage() {
                       )}
                     </div>
 
-                    <h3 className="mt-3 text-xl font-extrabold text-[#171321]">{pkg.name}</h3>
+                    <h3 className="mt-3 text-xl font-extrabold text-[#1F1610]">{pkg.name}</h3>
                     <div className="mt-4 border-y border-slate-100 py-4">
                       {pkg.price_prefix && <p className="text-xs text-slate-500">{pkg.price_prefix}</p>}
-                      <p className="tabular-nums text-3xl font-extrabold text-[#171321]">
+                      <p className="tabular-nums text-3xl font-extrabold text-[#1F1610]">
                         {formatIDR(pkg.price)}
                         {pkg.billing_cycle === 'bulanan' && (
                           <span className="text-sm font-medium text-slate-500"> /bulan</span>
@@ -579,7 +579,7 @@ export function HomePage() {
               <div className="flex flex-wrap items-end justify-between gap-4">
                 <div>
                   <p className="text-xs font-bold uppercase tracking-[0.2em] text-brand-700">Klien Kami</p>
-                  <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-[#171321] sm:text-3xl">
+                  <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-[#1F1610] sm:text-3xl">
                     Dipercaya Berbagai Perusahaan &amp; Brand.
                   </h2>
                 </div>
@@ -602,7 +602,7 @@ export function HomePage() {
           <Reveal>
             <div className="max-w-2xl">
               <p className="text-xs font-bold uppercase tracking-[0.2em] text-brand-700">Cara Pemesanan</p>
-              <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-[#171321] sm:text-4xl">
+              <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-[#1F1610] sm:text-4xl">
                 Alur Sederhana, Transparan dari Awal hingga Tayang.
               </h2>
             </div>
@@ -616,11 +616,11 @@ export function HomePage() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.2 }}
                 transition={{ duration: 0.5, delay: idx * 0.08, ease: EASE_PREMIUM }}
-                className="rounded-3xl border border-slate-200/80 bg-[#FCFBFE] p-6"
+                className="rounded-3xl border border-slate-200/80 bg-[#FDFBF8] p-6"
               >
                 <span className="font-mono text-xs font-bold text-brand-700">{step.num}</span>
                 <div className="mt-3 h-px w-10 bg-brand-200" />
-                <h3 className="mt-4 text-base font-extrabold text-[#171321]">{step.title}</h3>
+                <h3 className="mt-4 text-base font-extrabold text-[#1F1610]">{step.title}</h3>
                 <p className="mt-2 text-xs leading-relaxed text-slate-600">{step.desc}</p>
               </motion.div>
             ))}
@@ -632,7 +632,7 @@ export function HomePage() {
       <section className="bg-white pb-20 pt-4">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <Reveal>
-            <div className="relative overflow-hidden rounded-[2rem] bg-[#1F123B] px-6 py-14 text-white sm:px-14 sm:py-20">
+            <div className="relative overflow-hidden rounded-[2rem] bg-[#24160E] px-6 py-14 text-white sm:px-14 sm:py-20">
               <svg
                 aria-hidden="true"
                 viewBox="0 0 800 400"
@@ -643,7 +643,7 @@ export function HomePage() {
                   <path
                     key={o}
                     d={`M ${120 + o} -40 C ${260 + o} 120, ${180 + o} 280, ${380 + o} 440`}
-                    stroke="#C4B5FD"
+                    stroke="#CFAF8F"
                     strokeWidth="1.2"
                   />
                 ))}

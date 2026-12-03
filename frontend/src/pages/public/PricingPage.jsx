@@ -46,13 +46,13 @@ export function PricingPage() {
         description="Daftar paket harga transparan dalam Rupiah untuk pembuatan website, toko online, aplikasi mobile, sistem custom, desain UI/UX, dan pemeliharaan."
       />
 
-      <section className="relative overflow-hidden border-b border-slate-200/80 bg-[#FAF9FD] py-16">
+      <section className="relative overflow-hidden border-b border-slate-200/80 bg-[#FAF7F2] py-16">
         <EditorialWaveBackdrop opacity={0.55} />
         <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-brand-700">
             Transparansi Harga dalam Rupiah
           </p>
-          <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-[#171321] sm:text-5xl">
+          <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-[#1F1610] sm:text-5xl">
             Pilih Paket &amp; <span className="text-brand-700">Pesan Website Anda</span>
           </h1>
           <p className="mt-3 max-w-2xl text-base text-slate-600">
@@ -126,7 +126,7 @@ export function PricingPage() {
                         Paling Diminati
                       </span>
                     ) : pkg.mechanism === 'monthly' ? (
-                      <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-800">
+                      <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
                         Layanan Bulanan
                       </span>
                     ) : null}

@@ -113,14 +113,14 @@ export function LoginPage() {
               initial={{ opacity: 0, y: -8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.12 }}
-              className="mb-5 rounded-2xl border border-brand-200 bg-[#FAF9FD] p-4"
+              className="mb-5 rounded-2xl border border-brand-200 bg-[#FAF7F2] p-4"
             >
               <div className="flex items-start gap-3">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-700 text-white shadow-sm">
                   <ShoppingBag className="h-4 w-4" />
                 </span>
                 <div className="text-xs">
-                  <p className="font-extrabold text-[#171321]">Masuk Dulu untuk Memilih Paket</p>
+                  <p className="font-extrabold text-[#1F1610]">Masuk Dulu untuk Memilih Paket</p>
                   <p className="mt-1 leading-relaxed text-slate-600">
                     Silakan masuk agar pesanan, penawaran resmi, dan progres pengerjaan otomatis tersimpan di akun Anda.
                   </p>
@@ -287,13 +287,13 @@ export function RegisterPage() {
               initial={{ opacity: 0, y: -8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.12 }}
-              className="mb-5 flex items-start gap-3 rounded-2xl border border-brand-200 bg-[#FAF9FD] p-4 text-xs"
+              className="mb-5 flex items-start gap-3 rounded-2xl border border-brand-200 bg-[#FAF7F2] p-4 text-xs"
             >
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-700 text-white shadow-sm">
                 <UserPlus className="h-4 w-4" />
               </span>
               <div>
-                <p className="font-extrabold text-[#171321]">Daftar Akun untuk Melanjutkan Pemesanan Paket</p>
+                <p className="font-extrabold text-[#1F1610]">Daftar Akun untuk Melanjutkan Pemesanan Paket</p>
                 <p className="mt-1 leading-relaxed text-slate-600">
                   Isi data singkat di bawah ini — setelah mendaftar, Anda langsung diarahkan kembali ke formulir paket yang tadi dipilih.
                 </p>

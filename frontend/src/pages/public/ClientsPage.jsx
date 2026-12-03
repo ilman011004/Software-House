@@ -34,11 +34,11 @@ export function ClientsPage() {
         description="Daftar logo perusahaan, UMKM, instansi, dan brand yang telah mempercayakan pembuatan website, aplikasi mobile, dan sistem digital bersama kami."
       />
 
-      <section className="relative overflow-hidden border-b border-slate-200/80 bg-[#FAF9FD] py-16">
+      <section className="relative overflow-hidden border-b border-slate-200/80 bg-[#FAF7F2] py-16">
         <EditorialWaveBackdrop opacity={0.55} />
         <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-brand-700">Klien Kami</p>
-          <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-[#171321] sm:text-5xl">
+          <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-[#1F1610] sm:text-5xl">
             Dipercaya Berbagai <span className="text-brand-700">Perusahaan &amp; Brand</span>
           </h1>
           <p className="mt-3 max-w-2xl text-base text-slate-600">
@@ -100,9 +100,9 @@ export function ClientsPage() {
             </AnimatePresence>
           )}
 
-          <div className="mt-20 rounded-3xl border border-brand-200/80 bg-[#FAF9FD] p-8 sm:flex sm:items-center sm:justify-between sm:gap-6">
+          <div className="mt-20 rounded-3xl border border-brand-200/80 bg-[#FAF7F2] p-8 sm:flex sm:items-center sm:justify-between sm:gap-6">
             <div>
-              <h3 className="text-xl font-extrabold text-[#171321]">Ingin Bisnis Anda Bergabung Berikutnya?</h3>
+              <h3 className="text-xl font-extrabold text-[#1F1610]">Ingin Bisnis Anda Bergabung Berikutnya?</h3>
               <p className="mt-1 text-sm text-slate-600">
                 Pilih paket website atau aplikasi yang sesuai kebutuhan usaha Anda sekarang.
               </p>

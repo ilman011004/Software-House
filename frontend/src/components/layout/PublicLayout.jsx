@@ -104,7 +104,7 @@ export function PublicLayout() {
       ];
 
   return (
-    <div className="flex min-h-screen flex-col bg-white text-[#171321]">
+    <div className="flex min-h-screen flex-col bg-white text-[#1F1610]">
       <ScrollProgressBar />
 
       <header
@@ -120,7 +120,7 @@ export function PublicLayout() {
               <Code2 className="h-5 w-5" />
             </span>
             <div className="leading-tight">
-              <span className="block text-[17px] font-extrabold tracking-tight text-[#171321]">
+              <span className="block text-[17px] font-extrabold tracking-tight text-[#1F1610]">
                 {settings.brand_name}
               </span>
               <span className="block text-[11px] font-medium text-slate-500">
@@ -159,8 +159,8 @@ export function PublicLayout() {
                   aria-haspopup="menu"
                   className={`inline-flex items-center gap-2.5 rounded-full border py-1.5 pl-1.5 pr-3.5 text-sm font-semibold transition ${
                     profileOpen
-                      ? 'border-brand-300 bg-[#FAF9FD] text-brand-800 shadow-sm'
-                      : 'border-slate-200/90 bg-white text-[#171321] hover:border-brand-300 hover:bg-[#FAF9FD]'
+                      ? 'border-brand-300 bg-[#FAF7F2] text-brand-800 shadow-sm'
+                      : 'border-slate-200/90 bg-white text-[#1F1610] hover:border-brand-300 hover:bg-[#FAF7F2]'
                   }`}
                 >
                   <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-700 text-xs font-extrabold text-white">
@@ -189,8 +189,8 @@ export function PublicLayout() {
                       transition={{ duration: 0.18, ease: EASE_PREMIUM }}
                       className="absolute right-0 mt-2.5 w-64 origin-top-right overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xl shadow-brand-950/10"
                     >
-                      <div className="border-b border-slate-100 bg-[#FAF9FD] px-4 py-3.5">
-                        <p className="truncate text-sm font-extrabold text-[#171321]">{user.name}</p>
+                      <div className="border-b border-slate-100 bg-[#FAF7F2] px-4 py-3.5">
+                        <p className="truncate text-sm font-extrabold text-[#1F1610]">{user.name}</p>
                         <p className="truncate text-xs text-slate-500">{user.email}</p>
                       </div>
 
@@ -287,7 +287,7 @@ export function PublicLayout() {
                         {initials}
                       </span>
                       <div className="min-w-0">
-                        <p className="truncate text-xs font-extrabold text-[#171321]">{user.name}</p>
+                        <p className="truncate text-xs font-extrabold text-[#1F1610]">{user.name}</p>
                         <p className="truncate text-[11px] text-slate-500">{user.email}</p>
                       </div>
                     </div>
@@ -334,7 +334,7 @@ export function PublicLayout() {
         <Outlet />
       </main>
 
-      <footer className="border-t border-slate-200/80 bg-[#181229] text-slate-300">
+      <footer className="border-t border-slate-200/80 bg-[#1C120C] text-stone-300">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
           <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-4">
             <div>

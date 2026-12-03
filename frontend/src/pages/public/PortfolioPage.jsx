@@ -23,11 +23,11 @@ export function PortfolioPage() {
         title="Portofolio & Studi Kasus Proyek"
         description="Lihat studi kasus nyata pengembangan toko online, sistem ERP logistik, aplikasi mobile startup, dan desain UI/UX."
       />
-      <section className="relative overflow-hidden border-b border-slate-200/80 bg-[#FAF9FD] py-16">
+      <section className="relative overflow-hidden border-b border-slate-200/80 bg-[#FAF7F2] py-16">
         <EditorialWaveBackdrop opacity={0.55} />
         <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-brand-700">Studi Kasus Terpilih</p>
-          <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-[#171321] sm:text-5xl">
+          <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-[#1F1610] sm:text-5xl">
             Portofolio &amp; <span className="text-brand-700">Dampak Bisnis Nyata</span>
           </h1>
           <p className="mt-3 max-w-2xl text-base text-slate-600">

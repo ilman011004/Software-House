@@ -123,12 +123,12 @@ export function UserProfilePage() {
       <DocumentHead title={`${meta.title} | Akun Saya`} />
 
       {/* Header Ringkas & Bersih sesuai menu yang dipilih dari Dropdown */}
-      <section className="border-b border-slate-200/80 bg-[#FAF9FD]">
+      <section className="border-b border-slate-200/80 bg-[#FAF7F2]">
         <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-700">{meta.eyebrow}</p>
-              <h1 className="mt-1.5 text-2xl font-extrabold tracking-tight text-[#171321] sm:text-3xl">
+              <h1 className="mt-1.5 text-2xl font-extrabold tracking-tight text-[#1F1610] sm:text-3xl">
                 {meta.title}
               </h1>
               <p className="mt-1 text-sm text-slate-600">{meta.desc}</p>
@@ -199,8 +199,8 @@ export function UserProfilePage() {
               {activeTab === 'pesanan' && (
                 <div className="space-y-8">
                   {(data.stats.pendingProposals > 0 || data.stats.unpaidInvoicesCount > 0) && (
-                    <div className="flex flex-col justify-between gap-3 rounded-2xl border border-brand-200 bg-[#FAF9FD] p-4 sm:flex-row sm:items-center">
-                      <p className="text-xs font-semibold text-[#171321]">
+                    <div className="flex flex-col justify-between gap-3 rounded-2xl border border-brand-200 bg-[#FAF7F2] p-4 sm:flex-row sm:items-center">
+                      <p className="text-xs font-semibold text-[#1F1610]">
                         Anda memiliki{' '}
                         {data.stats.pendingProposals > 0 && <strong>{data.stats.pendingProposals} penawaran siap disetujui</strong>}
                         {data.stats.pendingProposals > 0 && data.stats.unpaidInvoicesCount > 0 && ' dan '}
@@ -214,7 +214,7 @@ export function UserProfilePage() {
 
                   {/* Proyek Aktif / Berjalan */}
                   <div>
-                    <h2 className="text-base font-extrabold text-[#171321]">
+                    <h2 className="text-base font-extrabold text-[#1F1610]">
                       Proyek Berjalan &amp; Selesai ({data.projects.length})
                     </h2>
                     {data.projects.length === 0 ? (
@@ -238,7 +238,7 @@ export function UserProfilePage() {
                               <span className="font-mono text-xs font-bold text-brand-700">{p.project_code}</span>
                               <StatusBadge status={p.status} />
                             </div>
-                            <h3 className="mt-2 text-base font-extrabold text-[#171321]">{p.title}</h3>
+                            <h3 className="mt-2 text-base font-extrabold text-[#1F1610]">{p.title}</h3>
                             <p className="mt-1 text-xs text-slate-500">
                               {CATEGORY_LABELS[p.category] || p.category} • Nilai:{' '}
                               <strong className="tabular-nums text-slate-800">{formatIDR(p.total_value)}</strong>
@@ -267,7 +267,7 @@ export function UserProfilePage() {
                   {/* Riwayat Pengajuan Pesanan — hanya tampil jika ada data pengajuan */}
                   {data.orders && data.orders.length > 0 && (
                     <div>
-                      <h2 className="text-base font-extrabold text-[#171321]">
+                      <h2 className="text-base font-extrabold text-[#1F1610]">
                         Riwayat Pengajuan Pesanan ({data.orders.length})
                       </h2>
                       <div className="mt-3 space-y-3">
@@ -292,7 +292,7 @@ export function UserProfilePage() {
                                 />
                                 <span className="text-xs text-slate-400">{formatDateID(ord.created_at)}</span>
                               </div>
-                              <p className="mt-1 text-sm font-extrabold text-[#171321]">{ord.project_title}</p>
+                              <p className="mt-1 text-sm font-extrabold text-[#1F1610]">{ord.project_title}</p>
                               <p className="text-xs text-slate-600">
                                 {ord.company_name}
                                 {ord.business_field ? ` • ${ord.business_field}` : ''}
@@ -302,7 +302,7 @@ export function UserProfilePage() {
                             {ord.estimated_min_price && (
                               <div className="shrink-0 text-left sm:text-right">
                                 <p className="text-[11px] text-slate-500">Estimasi Awal</p>
-                                <p className="tabular-nums text-sm font-extrabold text-[#171321]">
+                                <p className="tabular-nums text-sm font-extrabold text-[#1F1610]">
                                   {formatIDR(ord.estimated_min_price)}
                                 </p>
                               </div>
@@ -319,7 +319,7 @@ export function UserProfilePage() {
               {activeTab === 'tagihan' && (
                 <div className="space-y-8">
                   <div>
-                    <h2 className="flex items-center gap-2 text-base font-extrabold text-[#171321]">
+                    <h2 className="flex items-center gap-2 text-base font-extrabold text-[#1F1610]">
                       <FileText className="h-4 w-4 text-brand-700" /> Penawaran Resmi ({data.proposals?.length || 0})
                     </h2>
                     {!data.proposals || data.proposals.length === 0 ? (
@@ -333,7 +333,7 @@ export function UserProfilePage() {
                                 <span className="font-mono text-xs font-bold text-brand-700">{p.proposal_number}</span>
                                 <StatusBadge status={p.status} />
                               </div>
-                              <p className="mt-1 text-sm font-extrabold text-[#171321]">{p.title}</p>
+                              <p className="mt-1 text-sm font-extrabold text-[#1F1610]">{p.title}</p>
                               <p className="text-xs text-slate-500">
                                 Nilai: <strong className="tabular-nums text-slate-900">{formatIDR(p.total_price)}</strong> • Berlaku s/d {formatDateID(p.valid_until)}
                               </p>
@@ -348,7 +348,7 @@ export function UserProfilePage() {
                   </div>
 
                   <div>
-                    <h2 className="flex items-center gap-2 text-base font-extrabold text-[#171321]">
+                    <h2 className="flex items-center gap-2 text-base font-extrabold text-[#1F1610]">
                       <CreditCard className="h-4 w-4 text-brand-700" /> Tagihan &amp; Pembayaran ({data.invoices?.length || 0})
                     </h2>
                     {!data.invoices || data.invoices.length === 0 ? (
@@ -367,7 +367,7 @@ export function UserProfilePage() {
                                   </span>
                                   <StatusBadge status={inv.status} />
                                 </div>
-                                <p className="text-sm font-bold text-[#171321]">{inv.description}</p>
+                                <p className="text-sm font-bold text-[#1F1610]">{inv.description}</p>
                                 <p className="text-xs text-slate-500">
                                   Jatuh tempo: {formatDateID(inv.due_date)}
                                   {inv.paid_at ? ` • Lunas pada ${formatDateID(inv.paid_at)}` : ''}
@@ -375,7 +375,7 @@ export function UserProfilePage() {
                               </div>
 
                               <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
-                                <p className="tabular-nums text-lg font-extrabold text-[#171321]">{formatIDR(inv.amount)}</p>
+                                <p className="tabular-nums text-lg font-extrabold text-[#1F1610]">{formatIDR(inv.amount)}</p>
                                 {payable && (
                                   <button type="button" onClick={() => handlePayClick(inv.id)} className="btn-primary px-4 py-2 text-xs">
                                     <CreditCard className="h-3.5 w-3.5" /> Bayar via Midtrans
@@ -408,12 +408,12 @@ export function UserProfilePage() {
                         {initials}
                       </div>
                       <div>
-                        <p className="text-lg font-extrabold text-[#171321]">{user?.name}</p>
+                        <p className="text-lg font-extrabold text-[#1F1610]">{user?.name}</p>
                         <p className="text-xs text-slate-500">
                           {user?.email}{user?.phone ? ` • ${user.phone}` : ''}
                         </p>
                         {user?.company_name && (
-                          <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-[#FAF9FD] px-2.5 py-0.5 text-xs font-semibold text-slate-700 border border-slate-200/80">
+                          <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-[#FAF7F2] px-2.5 py-0.5 text-xs font-semibold text-slate-700 border border-slate-200/80">
                             <Building2 className="h-3.5 w-3.5 text-brand-700" />
                             {user.company_name}
                           </p>

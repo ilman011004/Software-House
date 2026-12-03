@@ -44,20 +44,20 @@ function CeramicHexTile({
           className="group relative block h-[132px] w-[132px] sm:h-[154px] sm:w-[154px]"
           style={{ transform: `rotate(${tilt}deg)` }}
         >
-          {/* SVG Heksagon Keramik dengan ketebalan bevel 3D + bayangan studio lembut */}
+          {/* SVG Heksagon Keramik dengan ketebalan bevel 3D + bayangan studio hangat */}
           <svg
             viewBox="0 0 180 180"
-            className="h-full w-full overflow-visible drop-shadow-[0_22px_28px_rgba(76,29,149,0.12)] transition duration-300 group-hover:drop-shadow-[0_30px_36px_rgba(91,33,182,0.2)]"
+            className="h-full w-full overflow-visible drop-shadow-[0_22px_28px_rgba(82,48,26,0.13)] transition duration-300 group-hover:drop-shadow-[0_30px_36px_rgba(107,66,38,0.22)]"
           >
             <defs>
               <linearGradient id={`hexTop-${tileId}`} x1="15%" y1="5%" x2="85%" y2="95%">
                 <stop offset="0%" stopColor="#FFFFFF" />
-                <stop offset="65%" stopColor="#FAF9FE" />
-                <stop offset="100%" stopColor="#EFEBF9" />
+                <stop offset="65%" stopColor="#FDFBF8" />
+                <stop offset="100%" stopColor="#F4ECE2" />
               </linearGradient>
               <linearGradient id={`hexRim-${tileId}`} x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#E6E0F5" />
-                <stop offset="100%" stopColor="#D3C9EC" />
+                <stop offset="0%" stopColor="#EBE0D2" />
+                <stop offset="100%" stopColor="#DAC7B0" />
               </linearGradient>
             </defs>
 

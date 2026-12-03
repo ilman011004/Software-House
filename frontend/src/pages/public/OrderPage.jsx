@@ -241,17 +241,17 @@ export function OrderPage() {
         description="Isi biodata perusahaan/usaha dan kebutuhan website atau aplikasi Anda. Gratis konsultasi & estimasi harga sebelum melakukan pembayaran."
       />
 
-      <section className="relative overflow-hidden border-b border-slate-200/80 bg-[#FAF9FD] py-12">
+      <section className="relative overflow-hidden border-b border-slate-200/80 bg-[#FAF7F2] py-12">
         <EditorialWaveBackdrop opacity={0.5} />
         <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <Link to="/paket-harga" className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 hover:text-brand-900">
             <ArrowLeft className="h-3.5 w-3.5" /> Kembali ke Paket &amp; Harga
           </Link>
-          <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-[#171321] sm:text-4xl">
+          <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-[#1F1610] sm:text-4xl">
             {selectedPkg ? `Form Pemesanan: ${selectedPkg.name}` : 'Form Pemesanan Website & Aplikasi'}
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-slate-600">
-            Isi biodata usaha/PT dan kebutuhan Anda terlebih dahulu. <strong className="text-brand-800">Tidak langsung bayar</strong> — setelah data terkirim, Anda dapat memantau penawaran, konfirmasi tim, dan pembayaran di halaman <strong className="text-[#171321]">Profil Anda</strong>.
+            Isi biodata usaha/PT dan kebutuhan Anda terlebih dahulu. <strong className="text-brand-800">Tidak langsung bayar</strong> — setelah data terkirim, Anda dapat memantau penawaran, konfirmasi tim, dan pembayaran di halaman <strong className="text-[#1F1610]">Profil Anda</strong>.
           </p>
         </div>
       </section>

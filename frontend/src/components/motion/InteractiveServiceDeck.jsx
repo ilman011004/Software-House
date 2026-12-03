@@ -122,7 +122,7 @@ export function InteractiveServiceDeck({ services = [] }) {
             <div className="relative mt-8 flex flex-col justify-between gap-4 border-t border-slate-100 pt-6 sm:flex-row sm:items-center">
               <div>
                 <p className="text-xs font-medium text-slate-500">Investasi mulai dari</p>
-                <p className="tabular-nums text-2xl font-extrabold text-[#171321]">
+                <p className="tabular-nums text-2xl font-extrabold text-[#1F1610]">
                   {formatIDR(active.starting_price)}
                 </p>
               </div>

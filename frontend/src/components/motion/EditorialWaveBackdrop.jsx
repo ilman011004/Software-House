@@ -24,9 +24,9 @@ export function EditorialWaveBackdrop({ className = '', opacity = 0.72 }) {
       >
         <defs>
           <linearGradient id="silkStroke" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#DDD6FE" stopOpacity="0.48" />
-            <stop offset="50%" stopColor="#E9E4F5" stopOpacity="0.85" />
-            <stop offset="100%" stopColor="#C4B5FD" stopOpacity="0.4" />
+            <stop offset="0%" stopColor="#E6D7C5" stopOpacity="0.52" />
+            <stop offset="50%" stopColor="#EFE4D6" stopOpacity="0.88" />
+            <stop offset="100%" stopColor="#D6BA98" stopOpacity="0.45" />
           </linearGradient>
         </defs>
 

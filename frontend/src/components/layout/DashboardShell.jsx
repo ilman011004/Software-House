@@ -20,7 +20,7 @@ export function DashboardShell({ title, subtitle, navItems, badgeLabel }) {
       <div>
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
           <Link to="/" className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-brand-600 to-fuchsia-600 text-white shadow-sm shadow-brand-600/30">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-700 text-white shadow-sm">
               <Code2 className="h-4 w-4" />
             </span>
             <div>
@@ -45,7 +45,7 @@ export function DashboardShell({ title, subtitle, navItems, badgeLabel }) {
                 className={({ isActive }) =>
                   `flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
                     isActive
-                      ? 'bg-gradient-to-r from-brand-600 to-fuchsia-600 text-white shadow-md shadow-brand-700/30'
+                      ? 'bg-brand-700 text-white shadow-md shadow-brand-950/40'
                       : 'text-slate-300 hover:bg-white/5 hover:text-white'
                   }`
                 }

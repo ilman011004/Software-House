@@ -125,16 +125,16 @@ export function TechStackCloud3D() {
           ref={stageRef}
           onMouseMove={handleMouseMove}
           onMouseLeave={handleMouseLeave}
-          className="relative overflow-hidden rounded-[2rem] bg-[#140B29] px-6 py-14 text-white shadow-2xl shadow-brand-950/20 sm:px-12 lg:py-16"
+          className="relative overflow-hidden rounded-[2rem] bg-[#180F0A] px-6 py-14 text-white shadow-2xl shadow-brand-950/25 sm:px-12 lg:py-16"
         >
-          {/* Atmosfer radial plum & indigo lembut di tengah bola (seperti Foto 4, nuansa Ungu Studio) */}
+          {/* Atmosfer radial espresso & karamel lembut di tengah bola */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute left-1/2 top-1/2 h-[420px] w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand-600/30 blur-[110px]"
+            className="pointer-events-none absolute left-1/2 top-1/2 h-[420px] w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand-600/35 blur-[110px]"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute left-1/3 top-1/3 h-64 w-64 rounded-full bg-indigo-500/20 blur-[90px]"
+            className="pointer-events-none absolute left-1/3 top-1/3 h-64 w-64 rounded-full bg-amber-600/18 blur-[90px]"
           />
 
           <div className="relative grid items-center gap-10 lg:grid-cols-12">
@@ -193,10 +193,10 @@ export function TechStackCloud3D() {
                 const topPct = 50 + item.py * 41;
 
                 const pillStyle = isAccent
-                  ? 'border-indigo-400/35 bg-gradient-to-r from-brand-500/40 to-indigo-500/40 text-brand-100 px-3 py-1 text-[11px] font-semibold'
+                  ? 'border-amber-300/35 bg-gradient-to-r from-brand-500/45 to-amber-600/35 text-amber-100 px-3 py-1 text-[11px] font-semibold'
                   : isPrimary
                   ? 'border-white/15 bg-white/[0.06] text-white px-5 py-2.5 text-sm sm:text-base font-bold'
-                  : 'border-white/12 bg-white/[0.04] text-slate-200 px-4 py-1.5 text-xs sm:text-sm font-semibold';
+                  : 'border-white/12 bg-white/[0.04] text-stone-200 px-4 py-1.5 text-xs sm:text-sm font-semibold';
 
                 return (
                   <button
@@ -228,7 +228,7 @@ export function TechStackCloud3D() {
                     }}
                     className={`absolute whitespace-nowrap rounded-full border backdrop-blur-md transition-[background-color,border-color,box-shadow] duration-200 ${pillStyle} ${
                       isHovered
-                        ? 'border-brand-300 bg-brand-600/80 text-white shadow-[0_0_28px_rgba(139,92,246,0.55)]'
+                        ? 'border-brand-300 bg-brand-600/85 text-white shadow-[0_0_28px_rgba(181,137,98,0.55)]'
                         : ''
                     }`}
                   >
