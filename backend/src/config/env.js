@@ -9,8 +9,12 @@ const backendRoot = path.resolve(__dirname, '../..');
 dotenv.config({ path: path.join(backendRoot, '.env') });
 
 export const env = {
-  nodeEnv: process.env.NODE_ENV || 'development',
-  isProd: process.env.NODE_ENV === 'production',
+  get nodeEnv() {
+    return process.env.NODE_ENV || 'development';
+  },
+  get isProd() {
+    return process.env.NODE_ENV === 'production';
+  },
   port: Number(process.env.PORT || 4000),
   appName: process.env.APP_NAME || 'KarsaKode Studio',
   companyLegalName: process.env.COMPANY_LEGAL_NAME || 'PT KarsaKode Teknologi Nusantara',
@@ -28,15 +32,27 @@ export const env = {
     'karsakode_dev_only_jwt_secret_please_change_in_production_2026',
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
   cookieSecure: process.env.COOKIE_SECURE === 'true',
-  adminRequire2FA: process.env.ADMIN_REQUIRE_2FA === 'true',
+  get adminRequire2FA() {
+    return process.env.ADMIN_REQUIRE_2FA === 'true';
+  },
   googleClientId: process.env.GOOGLE_CLIENT_ID || '',
+  get allowDemoGoogleAuth() {
+    return process.env.NODE_ENV === 'development' && process.env.ALLOW_DEMO_GOOGLE_AUTH === 'true';
+  },
 
   midtrans: {
-    isProduction: process.env.MIDTRANS_IS_PRODUCTION === 'true',
-    serverKey: process.env.MIDTRANS_SERVER_KEY || '',
-    clientKey: process.env.MIDTRANS_CLIENT_KEY || '',
+    get isProduction() {
+      return process.env.MIDTRANS_IS_PRODUCTION === 'true';
+    },
+    get serverKey() {
+      return process.env.MIDTRANS_SERVER_KEY || '';
+    },
+    get clientKey() {
+      return process.env.MIDTRANS_CLIENT_KEY || '';
+    },
     merchantId: process.env.MIDTRANS_MERCHANT_ID || '',
     get isSimulationMode() {
+      if (process.env.NODE_ENV === 'production') return false;
       return !this.serverKey || this.serverKey.trim() === '';
     },
     get snapApiUrl() {

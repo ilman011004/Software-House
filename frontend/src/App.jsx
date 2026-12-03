@@ -53,15 +53,28 @@ import { AdminSecurity } from './pages/admin/AdminSecurity';
 import { AdminTeamForm } from './pages/admin/AdminTeamForm';
 
 const ADMIN_NAV = [
-  { to: '/admin', label: 'Ringkasan', icon: LayoutDashboard, end: true },
-  { to: '/admin/leads', label: 'Pesanan Masuk', icon: Users },
-  { to: '/admin/penawaran', label: 'Penawaran', icon: FileText },
-  { to: '/admin/proyek', label: 'Proyek Berjalan', icon: FolderKanban },
-  { to: '/admin/tagihan', label: 'Tagihan', icon: CreditCard },
-  { to: '/admin/tiket', label: 'Pesan & Revisi', icon: MessageSquare },
-  { to: '/admin/cms', label: 'Kelola Website', icon: FileEdit },
-  { to: '/admin/keamanan', label: 'Pengaturan & Tim', icon: ShieldCheck },
+  { to: '/admin', label: 'Ringkasan', icon: LayoutDashboard, end: true, roles: ['owner', 'admin'] },
+  { to: '/admin/leads', label: 'Pesanan Masuk', icon: Users, roles: ['owner', 'admin', 'sales', 'pm'] },
+  { to: '/admin/penawaran', label: 'Penawaran', icon: FileText, roles: ['owner', 'admin', 'sales', 'pm'] },
+  { to: '/admin/proyek', label: 'Proyek Berjalan', icon: FolderKanban, roles: ['owner', 'admin', 'sales', 'pm', 'developer'] },
+  { to: '/admin/tagihan', label: 'Tagihan', icon: CreditCard, roles: ['owner', 'admin', 'sales'] },
+  { to: '/admin/tiket', label: 'Pesan & Revisi', icon: MessageSquare, roles: ['owner', 'admin', 'sales', 'pm', 'developer'] },
+  { to: '/admin/cms', label: 'Kelola Website', icon: FileEdit, roles: ['owner', 'admin', 'sales', 'pm'] },
+  { to: '/admin/keamanan', label: 'Pengaturan & Tim', icon: ShieldCheck, roles: ['owner', 'admin', 'sales', 'pm', 'developer'] },
 ];
+
+function AdminShellRoute() {
+  const { user } = useAuth();
+  const visibleNav = ADMIN_NAV.filter((item) => !item.roles || item.roles.includes(user?.role));
+  return (
+    <DashboardShell
+      title="Dasbor Admin"
+      subtitle="Kelola pesanan masuk, penawaran, proyek, invoice Midtrans, CMS, tim, dan laporan"
+      navItems={visibleNav}
+      badgeLabel={user?.role ? `Tim • ${user.role.toUpperCase()}` : 'Admin Internal'}
+    />
+  );
+}
 
 function ProtectedRoute({ children, staffOnly = false, reason = '' }) {
   const { user, loading, isStaff } = useAuth();
@@ -182,12 +195,7 @@ export default function App() {
                 path="/admin"
                 element={
                   <ProtectedRoute staffOnly>
-                    <DashboardShell
-                      title="Dasbor Admin"
-                      subtitle="Kelola pesanan masuk, penawaran, proyek, invoice Midtrans, CMS, tim, dan laporan"
-                      navItems={ADMIN_NAV}
-                      badgeLabel="Admin Internal"
-                    />
+                    <AdminShellRoute />
                   </ProtectedRoute>
                 }
               >

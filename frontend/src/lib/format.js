@@ -57,7 +57,7 @@ export const STATUS_META = {
   ditolak: { label: 'Ditolak', tone: 'rose' },
 
   // Projects
-  menunggu_dp: { label: 'Menunggu DP', tone: 'amber' },
+  menunggu_dp: { label: 'Menunggu Pembayaran Awal', tone: 'amber' },
   berjalan: { label: 'Berjalan', tone: 'blue' },
   menunggu_review: { label: 'Menunggu Review Klien', tone: 'indigo' },
   revisi: { label: 'Dalam Revisi', tone: 'amber' },
@@ -89,9 +89,9 @@ export const STATUS_META = {
 };
 
 export const INVOICE_TYPE_LABELS = {
-  paket: 'Paket Siap Beli',
-  dp: 'DP (40%)',
-  termin: 'Termin (40%)',
-  pelunasan: 'Pelunasan (20%)',
+  paket: 'Pembayaran Lunas (100%)',
+  dp: 'Uang Muka (DP)',
+  termin: 'Termin Pengerjaan',
+  pelunasan: 'Pelunasan Akhir',
   pemeliharaan: 'Pemeliharaan Bulanan',
 };

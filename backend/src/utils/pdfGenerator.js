@@ -87,9 +87,18 @@ export async function generateContractPdf({
     doc.fontSize(11).fillColor('#0F172A').text('PASAL 3 — NILAI PROYEK & SKEMA PEMBAYARAN');
     doc.fontSize(10).fillColor('#334155');
     doc.text(`Total Nilai Proyek: ${formatIDR(proposal.total_price)} (belum termasuk PPN/biaya Midtrans bila berlaku).`);
-    doc.text(`• Tahap 1 — Uang Muka (DP ${proposal.dp_percentage}%): ${formatIDR(dpAmount)} (pengerjaan dimulai setelah DP lunas)`);
-    doc.text(`• Tahap 2 — Termin (${proposal.termin_percentage}%): ${formatIDR(terminAmount)} (saat milestone utama disetujui klien)`);
-    doc.text(`• Tahap 3 — Pelunasan (${proposal.pelunasan_percentage}%): ${formatIDR(pelunasanAmount)} (saat serah terima akhir)`);
+    if (Number(proposal.dp_percentage) >= 100) {
+      doc.text(`• Pembayaran Penuh (Lunas 100%): ${formatIDR(proposal.total_price)} (dibayar di awal sebelum pengerjaan dimulai — tanpa tagihan lanjutan).`);
+    } else {
+      doc.text(`• Tahap 1 — Uang Muka (DP ${proposal.dp_percentage}%): ${formatIDR(dpAmount)} (pengerjaan dimulai setelah DP lunas)`);
+      if (Number(proposal.termin_percentage) > 0) {
+        doc.text(`• Tahap 2 — Termin (${proposal.termin_percentage}%): ${formatIDR(terminAmount)} (saat milestone pengembangan inti disetujui klien)`);
+      }
+      if (Number(proposal.pelunasan_percentage) > 0) {
+        const finalStep = Number(proposal.termin_percentage) > 0 ? 'Tahap 3' : 'Tahap 2';
+        doc.text(`• ${finalStep} — Pelunasan (${proposal.pelunasan_percentage}%): ${formatIDR(pelunasanAmount)} (saat serah terima akhir sebelum Go-Live)`);
+      }
+    }
     doc.text('Seluruh pembayaran diproses secara resmi melalui gerbang pembayaran Midtrans.');
     doc.moveDown(0.8);
 

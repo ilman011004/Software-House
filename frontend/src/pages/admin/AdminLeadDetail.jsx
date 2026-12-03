@@ -196,10 +196,24 @@ export function AdminLeadDetail() {
           2. Detail Website / Aplikasi yang Diinginkan
         </h2>
 
-        <div className="grid gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs sm:grid-cols-3">
+        <div className="grid gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs sm:grid-cols-4">
           <div>
             <p className="text-slate-500">Paket / Layanan Dipilih</p>
             <p className="mt-1 font-bold text-slate-900">{lead.package_slug || CATEGORY_LABELS[lead.service_category]}</p>
+          </div>
+          <div>
+            <p className="text-slate-500">Preferensi Pembayaran</p>
+            <p className="mt-1">
+              <span
+                className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                  lead.payment_preference === 'lunas'
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-brand-100 text-brand-800'
+                }`}
+              >
+                {lead.payment_preference === 'lunas' ? 'Langsung Lunas (100%)' : 'Bayar DP Dulu (Bertahap)'}
+              </span>
+            </p>
           </div>
           <div>
             <p className="flex items-center gap-1 text-slate-500"><Calendar className="h-3.5 w-3.5" /> Target Selesai</p>

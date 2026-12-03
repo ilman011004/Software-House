@@ -26,7 +26,7 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { setUser } = useAuth();
-  const { isProduction } = useSite();
+  const { isProduction, allowDemoGoogleAuth } = useSite();
   const redirect = getSafeRedirect(searchParams.get('redirect'));
   const reason = searchParams.get('reason') || '';
   const isOrderGate = reason === 'order' || Boolean(redirect?.startsWith('/pesan'));
@@ -39,12 +39,14 @@ export function LoginPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const finishLogin = (user) => {
+  const finishLogin = (user, { requiresTwoFactorSetup = false } = {}) => {
     setUser(user);
-    if (redirect) {
+    if (requiresTwoFactorSetup) {
+      navigate('/admin/keamanan?setup2fa=1', { replace: true });
+    } else if (redirect) {
       navigate(redirect, { replace: true });
     } else if (['sales', 'pm', 'developer', 'owner', 'admin'].includes(user.role)) {
-      navigate('/admin', { replace: true });
+      navigate(['owner', 'admin'].includes(user.role) ? '/admin' : '/admin/proyek', { replace: true });
     } else {
       navigate('/profil', { replace: true });
     }
@@ -59,7 +61,7 @@ export function LoginPage() {
       if (data.requiresTwoFactor) {
         setChallengeToken(data.challengeToken);
       } else {
-        finishLogin(data.user);
+        finishLogin(data.user, { requiresTwoFactorSetup: Boolean(data.requiresTwoFactorSetup) });
       }
     } catch (err) {
       setError(err.message);
@@ -90,7 +92,11 @@ export function LoginPage() {
         email: email || 'klien.google@umkmjaya.id',
         name: 'Pengguna Google Demo',
       });
-      finishLogin(data.user);
+      if (data.requiresTwoFactor) {
+        setChallengeToken(data.challengeToken);
+      } else {
+        finishLogin(data.user, { requiresTwoFactorSetup: Boolean(data.requiresTwoFactorSetup) });
+      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -187,7 +193,7 @@ export function LoginPage() {
                 {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Masuk'}
               </button>
 
-              {!isProduction && (
+              {!isProduction && allowDemoGoogleAuth && (
                 <>
                   <div className="relative py-2">
                     <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-slate-200" /></div>
@@ -197,29 +203,6 @@ export function LoginPage() {
                   <button type="button" onClick={handleGoogleDemo} disabled={loading} className="btn-secondary w-full">
                     Masuk dengan Google (Demo Lokal)
                   </button>
-
-                  {/* Quick Demo Account Switcher — otomatis tersembunyi saat NODE_ENV=production */}
-                  <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
-                    <p className="font-bold text-slate-800">Akun Demo Cepat (Hanya di Mode Dev):</p>
-                    <div className="mt-2 grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => { setEmail('klien@umkmjaya.id'); setPassword('Klien123!'); }}
-                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-left hover:border-brand-400"
-                      >
-                        <p className="font-bold text-slate-900">Klien UMKM</p>
-                        <p className="text-[11px] text-slate-500 truncate">klien@umkmjaya.id</p>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => { setEmail('admin@karsakode.id'); setPassword('Admin123!'); }}
-                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-left hover:border-brand-400"
-                      >
-                        <p className="font-bold text-brand-700">Owner / Admin</p>
-                        <p className="text-[11px] text-slate-500 truncate">admin@karsakode.id</p>
-                      </button>
-                    </div>
-                  </div>
                 </>
               )}
             </form>

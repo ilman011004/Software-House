@@ -4,10 +4,12 @@ import path from 'path';
 import { z } from 'zod';
 import { query } from '../../config/db.js';
 import { env } from '../../config/env.js';
-import { isStaffRole, requireAuth, requireStaff } from '../../middleware/auth.js';
+import { isStaffRole, requireAuth, requireRoles, requireStaff } from '../../middleware/auth.js';
 import { uploadMiddleware } from '../../middleware/upload.js';
 import { recordAuditLog } from '../../middleware/audit.js';
 import { sanitizeText } from '../../utils/formatters.js';
+import { getSiteSettings } from '../../utils/siteSettings.js';
+import { buildProjectPaymentPlan } from '../../utils/paymentSchedule.js';
 import { notifyUser, sendEmail } from '../notifications/service.js';
 
 const router = Router();
@@ -105,12 +107,30 @@ router.get('/:id', requireAuth, async (req, res, next) => {
       query('SELECT * FROM testimonials WHERE project_id = $1 LIMIT 1', [req.params.id]),
     ]);
 
+    const projectRow = detailRes.rows[0];
+    let linkedProposal = null;
+    if (projectRow?.proposal_id) {
+      const propRes = await query(
+        'SELECT id, proposal_number, total_price, dp_percentage, termin_percentage, pelunasan_percentage, duration_days, milestones_plan FROM proposals WHERE id = $1',
+        [projectRow.proposal_id]
+      );
+      linkedProposal = propRes.rows[0] || null;
+    }
+
+    const paymentPlan = buildProjectPaymentPlan({
+      project: projectRow,
+      proposal: linkedProposal,
+      milestones: milestonesRes.rows,
+      invoices: invoicesRes.rows,
+    });
+
     res.json({
-      project: detailRes.rows[0],
+      project: projectRow,
       milestones: milestonesRes.rows,
       files: filesRes.rows,
       contracts: contractsRes.rows,
       invoices: invoicesRes.rows,
+      paymentPlan,
       testimonial: reviewRes.rows[0] || null,
     });
   } catch (err) {
@@ -118,8 +138,8 @@ router.get('/:id', requireAuth, async (req, res, next) => {
   }
 });
 
-// PATCH /api/projects/:id — Admin/PM update project status, assignees, schedule (F-18)
-router.patch('/:id', requireAuth, requireStaff, async (req, res, next) => {
+// PATCH /api/projects/:id — Owner/Admin/PM update project status, assignees, schedule (F-18)
+router.patch('/:id', requireAuth, requireRoles('owner', 'admin', 'pm'), async (req, res, next) => {
   try {
     const schema = z.object({
       status: z.enum(['menunggu_dp', 'berjalan', 'menunggu_review', 'revisi', 'serah_terima', 'selesai', 'dibatalkan']).optional(),
@@ -278,8 +298,14 @@ router.post('/:id/milestones/:milestoneId/review', requireAuth, async (req, res,
 
     const progress = await recalculateProjectProgress(req.params.id);
 
+    let pmEmail = null;
+    if (access.project?.pm_id) {
+      const pmRes = await query('SELECT email FROM users WHERE id = $1 AND is_active = TRUE', [access.project.pm_id]);
+      pmEmail = pmRes.rows[0]?.email || null;
+    }
+    const site = await getSiteSettings();
     await sendEmail({
-      to: 'pm@karsakode.id',
+      to: pmEmail || site.email,
       subject:
         decision === 'approve'
           ? `[Milestone Disetujui] ${milestone.title}`

@@ -42,6 +42,7 @@ const PROPOSAL_TEMPLATES = {
 };
 
 function makeEmptyForm(fromLead) {
+  const preferLunas = fromLead?.payment_preference === 'lunas';
   return {
     lead_id: fromLead?.id || null,
     client_name: fromLead?.name || '',
@@ -53,9 +54,9 @@ function makeEmptyForm(fromLead) {
     deliverablesText: '',
     total_price: fromLead?.estimated_min_price || 5000000,
     duration_days: 14,
-    dp_percentage: 40,
-    termin_percentage: 40,
-    pelunasan_percentage: 20,
+    dp_percentage: preferLunas ? 100 : 40,
+    termin_percentage: preferLunas ? 0 : 40,
+    pelunasan_percentage: preferLunas ? 0 : 20,
     milestones_plan: [{ title: '', description: '', duration_days: 7, payment_percentage: 0 }],
   };
 }

@@ -4,14 +4,18 @@ import path from 'path';
 import { z } from 'zod';
 import { query } from '../../config/db.js';
 import { env } from '../../config/env.js';
-import { requireAuth, requireStaff } from '../../middleware/auth.js';
+import { requireAuth, requireRoles } from '../../middleware/auth.js';
 import { publicSubmitLimiter } from '../../middleware/rateLimiter.js';
 import { publicImageUploadMiddleware, publicMediaDir } from '../../middleware/upload.js';
 import { recordAuditLog } from '../../middleware/audit.js';
 import { sanitizeRichText, sanitizeText, slugify } from '../../utils/formatters.js';
+import { getSiteSettings, invalidateSiteSettingsCache } from '../../utils/siteSettings.js';
 import { sendEmail } from '../notifications/service.js';
 
 const router = Router();
+
+const CMS_CONTENT_ROLES = ['owner', 'admin', 'pm', 'sales'];
+const CMS_CONFIG_ROLES = ['owner', 'admin'];
 
 // =========================
 // PUBLIC ENDPOINTS (F-01, F-02, F-03)
@@ -19,26 +23,12 @@ const router = Router();
 
 router.get('/settings', async (_req, res, next) => {
   try {
-    const result = await query('SELECT * FROM site_settings WHERE id = 1');
-    const settings = result.rows[0] || {
-      brand_name: env.appName,
-      legal_name: env.companyLegalName,
-      tagline: 'Software House Indonesia',
-      hero_badge: 'Software House Resmi Indonesia • Pembayaran Terverifikasi Midtrans',
-      hero_title: 'Bangun Website & Aplikasi Bisnis dengan Harga Jelas dan Milestone Terukur.',
-      hero_subtitle:
-        'Dari landing page UMKM hingga aplikasi mobile dan sistem ERP perusahaan — dikerjakan langsung oleh tim internal kami dengan harga transparan, kontrak PDF resmi, dan progres yang mudah dipantau langsung di akun Anda.',
-      email: 'halo@karsakode.id',
-      sales_email: 'sales@karsakode.id',
-      whatsapp_number: env.whatsapp.adminPhone,
-      phone_display: '+62 812-3456-7890',
-      address: env.companyAddress,
-      business_hours: 'Senin–Jumat, 09.00–18.00 WIB',
-      referral_commission_percent: 10,
-    };
+    const settings = await getSiteSettings();
     res.json({
       settings,
       isProduction: env.isProd,
+      allowDemoGoogleAuth: env.allowDemoGoogleAuth,
+      adminRequire2FA: env.adminRequire2FA,
       midtransMode: env.midtrans.isSimulationMode ? 'simulation' : env.midtrans.isProduction ? 'production' : 'sandbox',
     });
   } catch (err) {
@@ -213,8 +203,9 @@ router.post('/contact', publicSubmitLimiter, async (req, res, next) => {
       ]
     );
 
+    const site = await getSiteSettings();
     await sendEmail({
-      to: 'sales@karsakode.id',
+      to: site.sales_email || site.email,
       subject: `[Pesan Kontak] ${data.subject}`,
       text: `Dari: ${data.name} (${data.email} / ${data.phone || '-'})\n\n${data.message}`,
       eventType: 'contact_form_received',
@@ -257,7 +248,7 @@ router.get('/sitemap.xml', async (_req, res, next) => {
 // ADMIN CMS ENDPOINTS (F-19)
 // =========================
 
-router.get('/admin/all', requireAuth, requireStaff, async (_req, res, next) => {
+router.get('/admin/all', requireAuth, requireRoles(...CMS_CONTENT_ROLES), async (_req, res, next) => {
   try {
     const [settings, services, packages, portfolios, clients, posts, testimonials] = await Promise.all([
       query('SELECT * FROM site_settings WHERE id = 1'),
@@ -283,7 +274,7 @@ router.get('/admin/all', requireAuth, requireStaff, async (_req, res, next) => {
 });
 
 // Admin Upload Gambar CMS (Logo Klien / Cover Portofolio / Cover Blog)
-router.post('/admin/upload-media', requireAuth, requireStaff, publicImageUploadMiddleware.single('image'), (req, res) => {
+router.post('/admin/upload-media', requireAuth, requireRoles(...CMS_CONTENT_ROLES), publicImageUploadMiddleware.single('image'), (req, res) => {
   if (!req.file) {
     return res.status(400).json({ error: 'Pilih file gambar PNG, JPG, atau WebP terlebih dahulu.' });
   }
@@ -291,8 +282,8 @@ router.post('/admin/upload-media', requireAuth, requireStaff, publicImageUploadM
   return res.status(201).json({ url, filename: req.file.filename });
 });
 
-// CMS: Site Settings (Identitas, Brand, WhatsApp, Alamat)
-router.put('/admin/settings', requireAuth, requireStaff, async (req, res, next) => {
+// CMS: Site Settings (Identitas, Brand, WhatsApp, Alamat, Komisi Referral — Khusus Owner & Admin)
+router.put('/admin/settings', requireAuth, requireRoles(...CMS_CONFIG_ROLES), async (req, res, next) => {
   try {
     const schema = z.object({
       brand_name: z.string().min(2).max(120),
@@ -346,6 +337,7 @@ router.put('/admin/settings', requireAuth, requireStaff, async (req, res, next) 
         d.referral_commission_percent,
       ]
     );
+    invalidateSiteSettingsCache();
     await recordAuditLog({ userId: req.user.id, action: 'cms.settings_updated', entityType: 'site_settings', entityId: '1', req });
     res.json({ settings: updated.rows[0] });
   } catch (err) {
@@ -353,8 +345,8 @@ router.put('/admin/settings', requireAuth, requireStaff, async (req, res, next) 
   }
 });
 
-// CMS: Services Full CRUD (Tambah, Edit Harga/Detail, Hapus)
-router.post('/admin/services', requireAuth, requireStaff, async (req, res, next) => {
+// CMS: Services Full CRUD (Khusus Owner & Admin)
+router.post('/admin/services', requireAuth, requireRoles(...CMS_CONFIG_ROLES), async (req, res, next) => {
   try {
     const schema = z.object({
       title: z.string().min(3).max(180),
@@ -397,7 +389,7 @@ router.post('/admin/services', requireAuth, requireStaff, async (req, res, next)
   }
 });
 
-router.put('/admin/services/:id', requireAuth, requireStaff, async (req, res, next) => {
+router.put('/admin/services/:id', requireAuth, requireRoles(...CMS_CONFIG_ROLES), async (req, res, next) => {
   try {
     const schema = z.object({
       title: z.string().min(3).max(180),
@@ -450,7 +442,7 @@ router.put('/admin/services/:id', requireAuth, requireStaff, async (req, res, ne
   }
 });
 
-router.delete('/admin/services/:id', requireAuth, requireStaff, async (req, res, next) => {
+router.delete('/admin/services/:id', requireAuth, requireRoles(...CMS_CONFIG_ROLES), async (req, res, next) => {
   try {
     await query('DELETE FROM services WHERE id = $1', [req.params.id]);
     res.json({ message: 'Layanan berhasil dihapus.' });
@@ -459,8 +451,8 @@ router.delete('/admin/services/:id', requireAuth, requireStaff, async (req, res,
   }
 });
 
-// CMS: Packages CRUD
-router.post('/admin/packages', requireAuth, requireStaff, async (req, res, next) => {
+// CMS: Packages CRUD (Khusus Owner & Admin)
+router.post('/admin/packages', requireAuth, requireRoles(...CMS_CONFIG_ROLES), async (req, res, next) => {
   try {
     const schema = z.object({
       name: z.string().min(2).max(180),
@@ -506,7 +498,7 @@ router.post('/admin/packages', requireAuth, requireStaff, async (req, res, next)
   }
 });
 
-router.put('/admin/packages/:id', requireAuth, requireStaff, async (req, res, next) => {
+router.put('/admin/packages/:id', requireAuth, requireRoles(...CMS_CONFIG_ROLES), async (req, res, next) => {
   try {
     const schema = z.object({
       name: z.string().min(2).max(180),
@@ -551,7 +543,7 @@ router.put('/admin/packages/:id', requireAuth, requireStaff, async (req, res, ne
   }
 });
 
-router.delete('/admin/packages/:id', requireAuth, requireStaff, async (req, res, next) => {
+router.delete('/admin/packages/:id', requireAuth, requireRoles(...CMS_CONFIG_ROLES), async (req, res, next) => {
   try {
     await query('DELETE FROM packages WHERE id = $1', [req.params.id]);
     res.json({ message: 'Paket berhasil dihapus.' });
@@ -560,8 +552,8 @@ router.delete('/admin/packages/:id', requireAuth, requireStaff, async (req, res,
   }
 });
 
-// CMS: Portfolios CRUD
-router.post('/admin/portfolios', requireAuth, requireStaff, async (req, res, next) => {
+// CMS: Portfolios CRUD (Owner, Admin, PM, Sales)
+router.post('/admin/portfolios', requireAuth, requireRoles(...CMS_CONTENT_ROLES), async (req, res, next) => {
   try {
     const schema = z.object({
       title: z.string().min(3).max(200),
@@ -612,7 +604,7 @@ router.post('/admin/portfolios', requireAuth, requireStaff, async (req, res, nex
   }
 });
 
-router.put('/admin/portfolios/:id', requireAuth, requireStaff, async (req, res, next) => {
+router.put('/admin/portfolios/:id', requireAuth, requireRoles(...CMS_CONTENT_ROLES), async (req, res, next) => {
   try {
     const schema = z.object({
       title: z.string().min(3).max(200),
@@ -671,7 +663,7 @@ router.put('/admin/portfolios/:id', requireAuth, requireStaff, async (req, res, 
   }
 });
 
-router.delete('/admin/portfolios/:id', requireAuth, requireStaff, async (req, res, next) => {
+router.delete('/admin/portfolios/:id', requireAuth, requireRoles(...CMS_CONTENT_ROLES), async (req, res, next) => {
   try {
     await query('DELETE FROM portfolios WHERE id = $1', [req.params.id]);
     res.json({ message: 'Portofolio berhasil dihapus.' });
@@ -680,8 +672,8 @@ router.delete('/admin/portfolios/:id', requireAuth, requireStaff, async (req, re
   }
 });
 
-// CMS: Blog CRUD
-router.post('/admin/blog', requireAuth, requireStaff, async (req, res, next) => {
+// CMS: Blog CRUD (Owner, Admin, PM, Sales)
+router.post('/admin/blog', requireAuth, requireRoles(...CMS_CONTENT_ROLES), async (req, res, next) => {
   try {
     const schema = z.object({
       title: z.string().min(4).max(220),
@@ -724,7 +716,7 @@ router.post('/admin/blog', requireAuth, requireStaff, async (req, res, next) => 
   }
 });
 
-router.put('/admin/blog/:id', requireAuth, requireStaff, async (req, res, next) => {
+router.put('/admin/blog/:id', requireAuth, requireRoles(...CMS_CONTENT_ROLES), async (req, res, next) => {
   try {
     const schema = z.object({
       title: z.string().min(4).max(220),
@@ -747,7 +739,7 @@ router.put('/admin/blog/:id', requireAuth, requireStaff, async (req, res, next) 
   }
 });
 
-router.delete('/admin/blog/:id', requireAuth, requireStaff, async (req, res, next) => {
+router.delete('/admin/blog/:id', requireAuth, requireRoles(...CMS_CONTENT_ROLES), async (req, res, next) => {
   try {
     await query('DELETE FROM blog_posts WHERE id = $1', [req.params.id]);
     res.json({ message: 'Artikel blog berhasil dihapus.' });
@@ -757,7 +749,7 @@ router.delete('/admin/blog/:id', requireAuth, requireStaff, async (req, res, nex
 });
 
 // CMS: Testimonials moderation & create
-router.post('/admin/testimonials', requireAuth, requireStaff, async (req, res, next) => {
+router.post('/admin/testimonials', requireAuth, requireRoles(...CMS_CONTENT_ROLES), async (req, res, next) => {
   try {
     const schema = z.object({
       client_name: z.string().min(2).max(150),
@@ -779,7 +771,7 @@ router.post('/admin/testimonials', requireAuth, requireStaff, async (req, res, n
   }
 });
 
-router.patch('/admin/testimonials/:id/publish', requireAuth, requireStaff, async (req, res, next) => {
+router.patch('/admin/testimonials/:id/publish', requireAuth, requireRoles(...CMS_CONTENT_ROLES), async (req, res, next) => {
   try {
     const { is_published } = z.object({ is_published: z.boolean() }).parse(req.body);
     const updated = await query(
@@ -792,7 +784,7 @@ router.patch('/admin/testimonials/:id/publish', requireAuth, requireStaff, async
   }
 });
 
-router.delete('/admin/testimonials/:id', requireAuth, requireStaff, async (req, res, next) => {
+router.delete('/admin/testimonials/:id', requireAuth, requireRoles(...CMS_CONTENT_ROLES), async (req, res, next) => {
   try {
     await query('DELETE FROM testimonials WHERE id = $1', [req.params.id]);
     res.json({ message: 'Testimoni berhasil dihapus.' });
@@ -802,7 +794,7 @@ router.delete('/admin/testimonials/:id', requireAuth, requireStaff, async (req, 
 });
 
 // CMS: Clients (Bukti Perusahaan / Partner yang Pernah Menggunakan Jasa)
-router.post('/admin/clients', requireAuth, requireStaff, async (req, res, next) => {
+router.post('/admin/clients', requireAuth, requireRoles(...CMS_CONTENT_ROLES), async (req, res, next) => {
   try {
     const schema = z.object({
       name: z.string().min(2, 'Nama perusahaan/klien wajib diisi').max(180),
@@ -838,7 +830,7 @@ router.post('/admin/clients', requireAuth, requireStaff, async (req, res, next) 
   }
 });
 
-router.put('/admin/clients/:id', requireAuth, requireStaff, async (req, res, next) => {
+router.put('/admin/clients/:id', requireAuth, requireRoles(...CMS_CONTENT_ROLES), async (req, res, next) => {
   try {
     const schema = z.object({
       name: z.string().min(2).max(180),
@@ -877,7 +869,7 @@ router.put('/admin/clients/:id', requireAuth, requireStaff, async (req, res, nex
   }
 });
 
-router.delete('/admin/clients/:id', requireAuth, requireStaff, async (req, res, next) => {
+router.delete('/admin/clients/:id', requireAuth, requireRoles(...CMS_CONTENT_ROLES), async (req, res, next) => {
   try {
     await query('DELETE FROM clients WHERE id = $1', [req.params.id]);
     res.json({ message: 'Data klien berhasil dihapus.' });

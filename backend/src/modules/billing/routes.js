@@ -5,15 +5,18 @@ import path from 'path';
 import { z } from 'zod';
 import { query, withTransaction } from '../../config/db.js';
 import { env } from '../../config/env.js';
-import { isStaffRole, requireAuth, requireStaff } from '../../middleware/auth.js';
+import { isStaffRole, requireAuth, requireRoles } from '../../middleware/auth.js';
 import { recordAuditLog } from '../../middleware/audit.js';
 import { formatIDR, generateCode, sanitizeText } from '../../utils/formatters.js';
 import { computeMidtransSignature, createSnapTransaction } from '../../utils/midtrans.js';
 import { generateReceiptPdf } from '../../utils/pdfGenerator.js';
 import { notifyUser, runDueInvoiceReminders } from '../notifications/service.js';
+import { runRecurringMaintenanceBilling } from './recurringService.js';
 import { processMidtransWebhook } from './webhookService.js';
 
 const router = Router();
+const BILLING_ROLES = ['owner', 'admin', 'sales'];
+const BILLING_ADMIN_ONLY = ['owner', 'admin'];
 
 // GET /api/billing/config — Public client key & mode for Midtrans Snap UI
 router.get('/config', (_req, res) => {
@@ -145,7 +148,7 @@ router.get('/invoices', requireAuth, async (req, res, next) => {
        WHERE status IN ('belum_dibayar', 'menunggu_pembayaran') AND expires_at < NOW()`
     );
 
-    const staff = isStaffRole(req.user.role);
+    const canViewAllInvoices = BILLING_ROLES.includes(req.user.role);
     const result = await query(
       `SELECT i.*,
               u.name AS client_name, u.email AS client_email, u.company_name AS client_company,
@@ -153,9 +156,9 @@ router.get('/invoices', requireAuth, async (req, res, next) => {
        FROM invoices i
        JOIN users u ON u.id = i.client_id
        LEFT JOIN projects p ON p.id = i.project_id
-       ${staff ? '' : 'WHERE i.client_id = $1'}
+       ${canViewAllInvoices ? '' : 'WHERE i.client_id = $1'}
        ORDER BY i.created_at DESC`,
-      staff ? [] : [req.user.id]
+      canViewAllInvoices ? [] : [req.user.id]
     );
     res.json({ invoices: result.rows });
   } catch (err) {
@@ -163,8 +166,8 @@ router.get('/invoices', requireAuth, async (req, res, next) => {
   }
 });
 
-// POST /api/billing/admin/invoices — Admin issues DP, Termin, Pelunasan, or Maintenance invoice (F-11)
-router.post('/admin/invoices', requireAuth, requireStaff, async (req, res, next) => {
+// POST /api/billing/admin/invoices — Admin/Sales issues DP, Termin, Pelunasan, or Maintenance invoice (F-11)
+router.post('/admin/invoices', requireAuth, requireRoles(...BILLING_ROLES), async (req, res, next) => {
   try {
     const schema = z.object({
       project_id: z.string().uuid(),
@@ -262,8 +265,8 @@ router.post('/invoices/:id/pay', requireAuth, async (req, res, next) => {
   }
 });
 
-// POST /api/billing/admin/invoices/:id/reissue — Admin re-issues an expired/failed invoice (F-12 Criteria #4)
-router.post('/admin/invoices/:id/reissue', requireAuth, requireStaff, async (req, res, next) => {
+// POST /api/billing/admin/invoices/:id/reissue — Admin/Sales re-issues an expired/failed invoice (F-12 Criteria #4)
+router.post('/admin/invoices/:id/reissue', requireAuth, requireRoles(...BILLING_ROLES), async (req, res, next) => {
   try {
     const dueDays = Number(req.body?.due_days || 7);
     const oldRes = await query(
@@ -332,11 +335,13 @@ router.post('/midtrans/webhook', async (req, res, next) => {
   }
 });
 
-// POST /api/billing/simulate-midtrans-payment — Local Sandbox Simulator triggers REAL signed webhook (only in Simulation/Dev Mode!)
+// POST /api/billing/simulate-midtrans-payment — DIBLOKIR TOTAL di NODE_ENV=production (meski key kosong) & hanya aktif di mode simulasi dev!
 router.post('/simulate-midtrans-payment', requireAuth, async (req, res, next) => {
   try {
-    if (!env.midtrans.isSimulationMode && env.isProd) {
-      return res.status(403).json({ error: 'Simulasi pembayaran hanya tersedia di mode Sandbox/Development.' });
+    if (env.isProd || process.env.NODE_ENV === 'production' || !env.midtrans.isSimulationMode) {
+      return res.status(403).json({
+        error: 'Endpoint simulasi pembayaran diblokir total pada server produksi.',
+      });
     }
     const schema = z.object({
       order_id: z.string().min(4),
@@ -385,7 +390,7 @@ router.post('/simulate-midtrans-payment', requireAuth, async (req, res, next) =>
 });
 
 // POST /api/billing/admin/invoices/:id/remind — Manual reminder via Email & WhatsApp (F-13)
-router.post('/admin/invoices/:id/remind', requireAuth, requireStaff, async (req, res, next) => {
+router.post('/admin/invoices/:id/remind', requireAuth, requireRoles(...BILLING_ROLES), async (req, res, next) => {
   try {
     const resInv = await query(
       `SELECT i.*, u.name AS client_name, u.email AS client_email, u.phone AS client_phone
@@ -411,9 +416,19 @@ router.post('/admin/invoices/:id/remind', requireAuth, requireStaff, async (req,
 });
 
 // POST /api/billing/admin/run-reminders — Trigger F-13 batch reminder job on demand
-router.post('/admin/run-reminders', requireAuth, requireStaff, async (_req, res, next) => {
+router.post('/admin/run-reminders', requireAuth, requireRoles(...BILLING_ROLES), async (_req, res, next) => {
   try {
     const summary = await runDueInvoiceReminders();
+    res.json(summary);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/billing/admin/run-recurring-billing — Trigger penagihan pemeliharaan bulanan berulang (Owner & Admin)
+router.post('/admin/run-recurring-billing', requireAuth, requireRoles(...BILLING_ADMIN_ONLY), async (_req, res, next) => {
+  try {
+    const summary = await runRecurringMaintenanceBilling();
     res.json(summary);
   } catch (err) {
     next(err);
@@ -461,8 +476,8 @@ router.get('/invoices/:id/receipt', requireAuth, async (req, res, next) => {
   }
 });
 
-// GET /api/billing/admin/webhook-logs — View Midtrans webhook audit trail
-router.get('/admin/webhook-logs', requireAuth, requireStaff, async (_req, res, next) => {
+// GET /api/billing/admin/webhook-logs — View Midtrans webhook audit trail (Khusus Owner & Admin)
+router.get('/admin/webhook-logs', requireAuth, requireRoles(...BILLING_ADMIN_ONLY), async (_req, res, next) => {
   try {
     const result = await query(
       `SELECT id, invoice_id, order_id, transaction_id, gross_amount, payment_type, transaction_status, fraud_status, signature_valid, processed_at

@@ -115,15 +115,34 @@ export async function requireAuth(req, res, next) {
   }
 }
 
+export function requireStaffAllowPending2FA(req, res, next) {
+  if (!req.user) {
+    return res.status(401).json({ error: 'Autentikasi diperlukan.' });
+  }
+  if (!isStaffRole(req.user.role)) {
+    return res.status(403).json({ error: 'Akses ditolak. Khusus tim internal.' });
+  }
+  if (req.user.totp_enabled && !req.user.twoFaVerified) {
+    return res.status(403).json({ error: 'Verifikasi 2FA diperlukan untuk mengakses dasbor admin.' });
+  }
+  return next();
+}
+
 export function requireStaff(req, res, next) {
   if (!req.user) {
     return res.status(401).json({ error: 'Autentikasi diperlukan.' });
   }
   if (!isStaffRole(req.user.role)) {
-    return res.status(403).json({ error: 'Akses ditolak. Khusus tim internal KarsaKode.' });
+    return res.status(403).json({ error: 'Akses ditolak. Khusus tim internal.' });
   }
   if (req.user.totp_enabled && !req.user.twoFaVerified) {
     return res.status(403).json({ error: 'Verifikasi 2FA diperlukan untuk mengakses dasbor admin.' });
+  }
+  if (env.adminRequire2FA && !req.user.totp_enabled) {
+    return res.status(403).json({
+      error: 'Autentikasi dua langkah (2FA) wajib diaktifkan untuk akun tim sebelum mengakses dasbor admin.',
+      code: 'TWO_FACTOR_SETUP_REQUIRED',
+    });
   }
   return next();
 }
@@ -133,8 +152,19 @@ export function requireRoles(...roles) {
     if (!req.user) {
       return res.status(401).json({ error: 'Autentikasi diperlukan.' });
     }
+    if (isStaffRole(req.user.role)) {
+      if (req.user.totp_enabled && !req.user.twoFaVerified) {
+        return res.status(403).json({ error: 'Verifikasi 2FA diperlukan.' });
+      }
+      if (env.adminRequire2FA && !req.user.totp_enabled) {
+        return res.status(403).json({
+          error: 'Autentikasi dua langkah (2FA) wajib diaktifkan untuk akun tim sebelum mengakses fitur ini.',
+          code: 'TWO_FACTOR_SETUP_REQUIRED',
+        });
+      }
+    }
     if (!roles.includes(req.user.role)) {
-      return res.status(403).json({ error: 'Anda tidak memiliki izin untuk tindakan ini.' });
+      return res.status(403).json({ error: 'Anda tidak memiliki izin peran (role) untuk tindakan ini.' });
     }
     return next();
   };

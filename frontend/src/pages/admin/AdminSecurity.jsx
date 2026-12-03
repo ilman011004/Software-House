@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ShieldCheck, KeyRound, Mail, MessageCircle, Activity, Lock, Users, UserPlus, Power } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ShieldCheck, KeyRound, Mail, MessageCircle, Activity, Lock, Users, UserPlus, Power, AlertTriangle } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
+import { useSite } from '../../context/SiteContext';
 import { useToast } from '../../context/ToastContext';
 import { formatDateTimeID } from '../../lib/format';
 import { DocumentHead } from '../../components/seo/DocumentHead';
@@ -10,13 +11,17 @@ import { DocumentHead } from '../../components/seo/DocumentHead';
 /**
  * NFR Keamanan & Operasional:
  * - Ganti Kata Sandi Admin
- * - Pengaturan 2FA TOTP untuk akun admin
- * - Kelola Tim Internal & Akun Klien (tambah anggota tim / aktif-nonaktif)
- * - Log Notifikasi Email & WhatsApp + Audit Log Keamanan
+ * - Pengaturan 2FA TOTP untuk akun admin (mendukung kebijakan wajib ADMIN_REQUIRE_2FA)
+ * - Kelola Tim Internal & Akun Klien (khusus Owner/Admin)
+ * - Log Notifikasi Email & WhatsApp + Audit Log Keamanan (khusus Owner/Admin)
  */
 export function AdminSecurity() {
   const { user, refreshUser } = useAuth();
+  const { adminRequire2FA } = useSite();
+  const [searchParams] = useSearchParams();
   const toast = useToast();
+  const isOwnerOrAdmin = ['owner', 'admin'].includes(user?.role);
+  const mustSetup2FA = !user?.totp_enabled && (adminRequire2FA || searchParams.get('setup2fa') === '1');
 
   const [setupData, setSetupData] = useState(null);
   const [code, setCode] = useState('');
@@ -26,8 +31,9 @@ export function AdminSecurity() {
   const [pwForm, setPwForm] = useState({ current_password: '', new_password: '', confirm_password: '' });
 
   const loadAll = () => {
-    api.get('/api/notifications/admin/logs').then((d) => setNotifLogs(d.logs || []));
-    api.get('/api/notifications/admin/audit-logs').then((d) => setAuditLogs(d.logs || []));
+    if (!isOwnerOrAdmin) return;
+    api.get('/api/notifications/admin/logs').then((d) => setNotifLogs(d.logs || [])).catch(() => {});
+    api.get('/api/notifications/admin/audit-logs').then((d) => setAuditLogs(d.logs || [])).catch(() => {});
     api.get('/api/auth/admin/users').then((d) => setUsersList(d.users || [])).catch(() => {});
   };
 
@@ -101,6 +107,18 @@ export function AdminSecurity() {
     <div className="space-y-6">
       <DocumentHead title="Keamanan, Tim & Audit Log | Dasbor Admin" />
 
+      {mustSetup2FA && (
+        <div className="flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+          <div>
+            <p className="font-extrabold">Wajib Aktifkan 2FA TOTP Terlebih Dahulu</p>
+            <p className="mt-0.5">
+              Kebijakan keamanan server (<code>ADMIN_REQUIRE_2FA=true</code>) mewajibkan seluruh akun tim mengaktifkan autentikasi dua langkah (2FA) sebelum membuka menu dasbor lainnya.
+            </p>
+          </div>
+        </div>
+      )}
+
       <div className="grid gap-6 lg:grid-cols-2">
         {/* 2FA Card */}
         <div className="card p-6">
@@ -155,8 +173,10 @@ export function AdminSecurity() {
         </form>
       </div>
 
-      {/* Team & Users Management */}
-      <div className="card p-6 space-y-4">
+      {/* Team, Notification Logs & Security Audit Logs — khusus Owner & Admin */}
+      {isOwnerOrAdmin && (
+        <>
+          <div className="card p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Users className="h-5 w-5 text-brand-700" />
@@ -257,6 +277,8 @@ export function AdminSecurity() {
           </table>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

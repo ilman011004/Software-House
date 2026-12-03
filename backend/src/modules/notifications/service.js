@@ -2,6 +2,7 @@ import nodemailer from 'nodemailer';
 import { env } from '../../config/env.js';
 import { query } from '../../config/db.js';
 import { logger } from '../../utils/logger.js';
+import { getSiteSettings } from '../../utils/siteSettings.js';
 
 let transporter = null;
 
@@ -33,8 +34,10 @@ export async function sendEmail({ userId = null, to, subject, text, html, eventT
 
   if (mailer) {
     try {
+      const site = await getSiteSettings();
+      const fromAddress = process.env.SMTP_FROM || `${site.brand_name} <${site.email}>`;
       await mailer.sendMail({
-        from: env.smtp.from,
+        from: fromAddress,
         to,
         subject,
         text,

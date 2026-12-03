@@ -11,6 +11,8 @@ import {
   ArrowLeft,
   Loader2,
   UserCheck,
+  CalendarClock,
+  Wallet,
 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { formatIDR } from '../../lib/format';
@@ -72,6 +74,7 @@ export function OrderPage() {
     requirements: '',
     budget_range: '',
     target_deadline: '',
+    payment_preference: 'dp',
     referral_code_used: '',
     pdp_consent: true,
   });
@@ -211,6 +214,14 @@ export function OrderPage() {
               <span className="font-bold text-slate-900">{submittedData.lead.project_title}</span>
             </div>
             <div className="flex justify-between">
+              <span className="text-slate-500">Pilihan Pembayaran</span>
+              <span className="font-bold text-slate-900">
+                {submittedData.lead.payment_preference === 'lunas'
+                  ? 'Bayar Langsung Lunas (100%)'
+                  : 'Bayar DP Dulu (Bertahap)'}
+              </span>
+            </div>
+            <div className="flex justify-between">
               <span className="text-slate-500">Estimasi Harga</span>
               <span className="tabular-nums font-extrabold text-brand-700">
                 {selectedPkg
@@ -219,6 +230,19 @@ export function OrderPage() {
               </span>
             </div>
           </div>
+
+          {submittedData.lead.payment_preference !== 'lunas' && (
+            <div className="mt-4 rounded-xl border border-brand-200 bg-[#FAF7F2] p-4 text-left text-xs text-slate-700">
+              <p className="flex items-center gap-1.5 font-extrabold text-[#1F1610]">
+                <CalendarClock className="h-4 w-4 text-brand-700" /> Perkiraan Jadwal Pembayaran Bertahap (DP):
+              </p>
+              <ul className="mt-2 list-disc space-y-1 pl-5">
+                <li><strong>Tahap 1 (DP 40%):</strong> Dibayar di awal setelah Anda menyetujui penawaran resmi agar pengerjaan dimulai.</li>
+                <li><strong>Tahap 2 (Termin 40%):</strong> Dibayar setelah tahap pengerjaan fitur inti selesai &amp; Anda setujui.</li>
+                <li><strong>Tahap 3 (Pelunasan 20%):</strong> Dibayar saat tahap review akhir sebelum Go-Live &amp; serah terima penuh.</li>
+              </ul>
+            </div>
+          )}
 
           <div className="mt-6 flex flex-col gap-3">
             <Link to="/profil" className="btn-primary w-full py-3">
@@ -423,6 +447,102 @@ export function OrderPage() {
                     <span className="truncate">{file ? file.name : 'Pilih file PDF, gambar, DOCX, atau ZIP...'}</span>
                     <input type="file" className="hidden" onChange={(e) => setFile(e.target.files?.[0] || null)} />
                   </label>
+                </div>
+
+                {/* Pilihan Skema Pembayaran (DP Dulu vs Langsung Lunas 100%) */}
+                <div className="border-t border-slate-100 pt-5">
+                  <div className="flex items-center gap-2">
+                    <Wallet className="h-4 w-4 text-brand-700" />
+                    <h3 className="text-sm font-extrabold text-slate-900">3. Pilihan Cara Pembayaran</h3>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Pilih skema yang paling nyaman untuk Anda (pembayaran baru dilakukan setelah penawaran resmi disetujui).
+                  </p>
+
+                  {(() => {
+                    const basePrice = selectedPkg ? Number(selectedPkg.price) : Number(estimate?.minPrice || 0);
+                    const estDp = Math.round(basePrice * 0.4);
+                    const estTermin = Math.round(basePrice * 0.4);
+                    const estPelunasan = Math.max(0, basePrice - estDp - estTermin);
+                    return (
+                      <>
+                        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                          <button
+                            type="button"
+                            onClick={() => setForm((f) => ({ ...f, payment_preference: 'dp' }))}
+                            className={`rounded-2xl border p-4 text-left transition ${
+                              form.payment_preference === 'dp'
+                                ? 'border-brand-700 bg-[#FAF7F2] ring-2 ring-brand-200'
+                                : 'border-slate-200 bg-white hover:border-brand-300'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-extrabold text-[#1F1610]">Bayar DP Dulu (Bertahap)</span>
+                              <span className="rounded-full bg-brand-100 px-2 py-0.5 text-[10px] font-bold text-brand-800">
+                                DP 40%
+                              </span>
+                            </div>
+                            {basePrice > 0 && (
+                              <p className="mt-1.5 tabular-nums text-base font-extrabold text-brand-700">
+                                Mulai {formatIDR(estDp)}
+                              </p>
+                            )}
+                            <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
+                              Bayar DP di awal agar pengerjaan dimulai, sisanya dibayar bertahap sesuai progres milestone.
+                            </p>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setForm((f) => ({ ...f, payment_preference: 'lunas' }))}
+                            className={`rounded-2xl border p-4 text-left transition ${
+                              form.payment_preference === 'lunas'
+                                ? 'border-emerald-700 bg-emerald-50/70 ring-2 ring-emerald-200'
+                                : 'border-slate-200 bg-white hover:border-emerald-300'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-extrabold text-[#1F1610]">Bayar Langsung Lunas</span>
+                              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                                100% Sekaligus
+                              </span>
+                            </div>
+                            {basePrice > 0 && (
+                              <p className="mt-1.5 tabular-nums text-base font-extrabold text-emerald-700">
+                                {formatIDR(basePrice)}
+                              </p>
+                            )}
+                            <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
+                              Praktis cukup 1x bayar penuh lewat Midtrans — tidak perlu memikirkan tagihan termin atau pelunasan lagi.
+                            </p>
+                          </button>
+                        </div>
+
+                        {form.payment_preference === 'dp' && (
+                          <div className="mt-3 rounded-xl border border-brand-200 bg-[#FAF7F2] p-4 text-xs text-slate-700">
+                            <p className="flex items-center gap-1.5 font-extrabold text-[#1F1610]">
+                              <CalendarClock className="h-4 w-4 text-brand-700" />
+                              Kalau Pilih DP, Kapan Harus Bayar Selanjutnya?
+                            </p>
+                            <ol className="mt-2 space-y-1.5 pl-4 list-decimal">
+                              <li>
+                                <strong>Tahap 1 — DP 40% {basePrice > 0 ? `(${formatIDR(estDp)})` : ''}:</strong> Dibayar di awal (maks. 7 hari setelah penawaran disetujui) agar proyek langsung dimulai.
+                              </li>
+                              <li>
+                                <strong>Tahap 2 — Termin 40% {basePrice > 0 ? `(${formatIDR(estTermin)})` : ''}:</strong> Dibayar setelah fitur inti / desain &amp; pengembangan utama selesai dan Anda setujui.
+                              </li>
+                              <li>
+                                <strong>Tahap 3 — Pelunasan 20% {basePrice > 0 ? `(${formatIDR(estPelunasan)})` : ''}:</strong> Dibayar pada tahap review akhir sebelum Go-Live dan serah terima penuh.
+                              </li>
+                            </ol>
+                            <p className="mt-2 text-[11px] text-slate-500">
+                              Tanggal pasti tiap tahap akan langsung muncul di Penawaran Resmi dan di tab <strong>Penawaran &amp; Tagihan</strong> akun Anda.
+                            </p>
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
 

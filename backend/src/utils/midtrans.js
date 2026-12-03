@@ -8,7 +8,13 @@ import { logger } from './logger.js';
  * Memenuhi F-12 & NFR Keamanan Pembayaran.
  */
 export function computeMidtransSignature({ orderId, statusCode, grossAmount, serverKey }) {
-  const effectiveKey = serverKey ?? (env.midtrans.serverKey || 'SIMULATION_SERVER_KEY');
+  const effectiveKey =
+    serverKey !== undefined
+      ? serverKey
+      : env.midtrans.serverKey || (env.isProd ? '' : 'SIMULATION_SERVER_KEY');
+  if (!effectiveKey) {
+    return null;
+  }
   const raw = `${orderId}${statusCode}${grossAmount}${effectiveKey}`;
   return crypto.createHash('sha512').update(raw).digest('hex');
 }
@@ -24,6 +30,9 @@ export function verifyMidtransSignature(payload, serverKey) {
     grossAmount: String(gross_amount),
     serverKey,
   });
+  if (!expected) {
+    return false;
+  }
 
   const expectedBuf = Buffer.from(expected, 'utf8');
   const receivedBuf = Buffer.from(String(signature_key), 'utf8');
@@ -35,9 +44,7 @@ export function verifyMidtransSignature(payload, serverKey) {
 
 /**
  * Buat transaksi Midtrans Snap.
- * Jika MIDTRANS_SERVER_KEY belum dikonfigurasi, otomatis berjalan pada
- * Mode Simulasi Sandbox Lokal agar alur checkout, webhook, dan invoice
- * dapat diuji secara penuh dari browser.
+ * Mode simulasi hanya aktif di luar produksi (NODE_ENV !== 'production') bila MIDTRANS_SERVER_KEY kosong.
  */
 export async function createSnapTransaction({
   orderId,
@@ -47,6 +54,12 @@ export async function createSnapTransaction({
   expiresAt,
 }) {
   const grossAmount = Math.round(Number(amount));
+
+  if (env.isProd && (!env.midtrans.serverKey || !env.midtrans.serverKey.trim())) {
+    const err = new Error('Konfigurasi MIDTRANS_SERVER_KEY wajib diisi di lingkungan produksi.');
+    err.statusCode = 503;
+    throw err;
+  }
 
   if (env.midtrans.isSimulationMode) {
     const simToken = `SIM-SNAP-${crypto.randomBytes(10).toString('hex').toUpperCase()}`;
@@ -79,8 +92,8 @@ export async function createSnapTransaction({
       },
     ],
     customer_details: {
-      first_name: customer?.name || 'Klien KarsaKode',
-      email: customer?.email || 'klien@karsakode.id',
+      first_name: customer?.name || 'Klien',
+      email: customer?.email || '',
       phone: customer?.phone || '',
     },
     expiry: {

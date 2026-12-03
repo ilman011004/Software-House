@@ -2,7 +2,8 @@ import { withTransaction, query } from '../../config/db.js';
 import { env } from '../../config/env.js';
 import { mapMidtransStatusToInvoiceStatus, verifyMidtransSignature } from '../../utils/midtrans.js';
 import { generateReceiptPdf } from '../../utils/pdfGenerator.js';
-import { formatIDR } from '../../utils/formatters.js';
+import { formatDateID, formatIDR } from '../../utils/formatters.js';
+import { buildProjectPaymentPlan } from '../../utils/paymentSchedule.js';
 import { logger } from '../../utils/logger.js';
 import { notifyUser } from '../notifications/service.js';
 import { recordAuditLog } from '../../middleware/audit.js';
@@ -159,7 +160,15 @@ export async function processMidtransWebhook(payload, { req = null, serverKeyOve
           );
         }
 
-        // If Pelunasan is paid -> mark project 'selesai' and unlock 10% referral commission!
+        // Jika pembayaran Lunas Penuh 100% ('paket'), langsung buka status komisi referral
+        if (invoice.invoice_type === 'paket' && Number(invoice.amount) >= Number(project.total_value || 0)) {
+          await client.query(
+            `UPDATE referrals SET status = 'siap_dibayar' WHERE project_id = $1 AND status = 'menunggu_pelunasan'`,
+            [project.id]
+          );
+        }
+
+        // If Pelunasan is paid -> mark project 'selesai' and unlock referral commission!
         if (invoice.invoice_type === 'pelunasan') {
           await client.query(
             `UPDATE projects SET status = 'selesai', progress_percent = 100, completed_at = NOW(), updated_at = NOW()
@@ -223,11 +232,45 @@ export async function processMidtransWebhook(payload, { req = null, serverKeyOve
       logger.error('Failed generating receipt PDF', { error: err.message });
     }
 
+    let nextPaymentText = '';
+    if (txResult.project?.id) {
+      try {
+        const [propRes, msRes, invListRes] = await Promise.all([
+          txResult.project.proposal_id
+            ? query(
+                'SELECT id, total_price, dp_percentage, termin_percentage, pelunasan_percentage, duration_days, milestones_plan FROM proposals WHERE id = $1',
+                [txResult.project.proposal_id]
+              )
+            : Promise.resolve({ rows: [] }),
+          query('SELECT id, order_index, title, status, due_date FROM milestones WHERE project_id = $1 ORDER BY order_index ASC', [
+            txResult.project.id,
+          ]),
+          query('SELECT id, invoice_number, invoice_type, amount, status, due_date, paid_at FROM invoices WHERE project_id = $1', [
+            txResult.project.id,
+          ]),
+        ]);
+        const plan = buildProjectPaymentPlan({
+          project: txResult.project,
+          proposal: propRes.rows[0] || null,
+          milestones: msRes.rows,
+          invoices: invListRes.rows,
+        });
+        if (plan.isFullyPaid) {
+          nextPaymentText = '\nStatus pembayaran proyek: LUNAS 100% — tidak ada tagihan lanjutan.';
+        } else if (plan.nextPayment) {
+          const estDate = plan.nextPayment.dueDate || plan.nextPayment.estimatedDate;
+          nextPaymentText = `\nJadwal pembayaran berikutnya: ${plan.nextPayment.label} sebesar ${formatIDR(plan.nextPayment.amount)} — ${plan.nextPayment.whenText}${estDate ? ` (estimasi ${formatDateID(estDate)})` : ''}.`;
+        }
+      } catch (err) {
+        logger.warn('Failed computing next payment note for notification', { error: err.message });
+      }
+    }
+
     await notifyUser({
       user: txResult.clientInfo,
       subject: `Pembayaran Lunas: ${txResult.invoice.invoice_number} — ${env.appName}`,
-      message: `Halo ${txResult.clientInfo.name},\n\nPembayaran untuk invoice ${txResult.invoice.invoice_number} (${txResult.invoice.description}) sebesar ${formatIDR(txResult.invoice.amount)} telah diverifikasi LUNAS melalui Midtrans.\nBukti pembayaran PDF tersedia di Portal Klien: ${env.frontendUrl}/portal/tagihan`,
-      whatsappMessage: `[${env.appName}] Pembayaran ${txResult.invoice.invoice_number} (${formatIDR(txResult.invoice.amount)}) LUNAS via Midtrans. Terima kasih! Pantau proyek di ${env.frontendUrl}/portal`,
+      message: `Halo ${txResult.clientInfo.name},\n\nPembayaran untuk invoice ${txResult.invoice.invoice_number} (${txResult.invoice.description}) sebesar ${formatIDR(txResult.invoice.amount)} telah diverifikasi LUNAS melalui Midtrans.${nextPaymentText}\nBukti pembayaran PDF tersedia di halaman Profil Anda: ${env.frontendUrl}/profil?tab=tagihan`,
+      whatsappMessage: `[${env.appName}] Pembayaran ${txResult.invoice.invoice_number} (${formatIDR(txResult.invoice.amount)}) LUNAS via Midtrans.${nextPaymentText} Pantau proyek di ${env.frontendUrl}/profil`,
       eventType: 'invoice_paid',
       metadata: { invoiceId: txResult.invoice.id, orderId },
     });

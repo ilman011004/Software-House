@@ -1,11 +1,11 @@
 import { Router } from 'express';
 import { query } from '../../config/db.js';
-import { requireAuth, requireStaff } from '../../middleware/auth.js';
+import { requireAuth, requireRoles } from '../../middleware/auth.js';
 
 const router = Router();
 
-// GET /api/notifications/admin/reports — F-20: Laporan pendapatan, invoice tertunggak, dan konversi leads
-router.get('/admin/reports', requireAuth, requireStaff, async (_req, res, next) => {
+// GET /api/notifications/admin/reports — F-20: Laporan pendapatan, invoice tertunggak, dan konversi leads (Khusus Owner & Admin)
+router.get('/admin/reports', requireAuth, requireRoles('owner', 'admin'), async (_req, res, next) => {
   try {
     const [
       revenueRes,
@@ -88,8 +88,8 @@ router.get('/admin/reports', requireAuth, requireStaff, async (_req, res, next) 
   }
 });
 
-// PATCH /api/notifications/admin/referrals/:id/pay — Mark 10% referral commission paid
-router.patch('/admin/referrals/:id/pay', requireAuth, requireStaff, async (req, res, next) => {
+// PATCH /api/notifications/admin/referrals/:id/pay — Mark referral commission paid (Khusus Owner & Admin)
+router.patch('/admin/referrals/:id/pay', requireAuth, requireRoles('owner', 'admin'), async (req, res, next) => {
   try {
     const updated = await query(
       `UPDATE referrals SET status = 'dibayar', paid_at = NOW() WHERE id = $1 AND status = 'siap_dibayar' RETURNING *`,
@@ -104,8 +104,8 @@ router.patch('/admin/referrals/:id/pay', requireAuth, requireStaff, async (req, 
   }
 });
 
-// GET /api/notifications/admin/logs — Email & WhatsApp notification log viewer
-router.get('/admin/logs', requireAuth, requireStaff, async (_req, res, next) => {
+// GET /api/notifications/admin/logs — Email & WhatsApp notification log viewer (Khusus Owner & Admin)
+router.get('/admin/logs', requireAuth, requireRoles('owner', 'admin'), async (_req, res, next) => {
   try {
     const result = await query('SELECT * FROM notification_logs ORDER BY created_at DESC LIMIT 100');
     res.json({ logs: result.rows });
@@ -114,8 +114,8 @@ router.get('/admin/logs', requireAuth, requireStaff, async (_req, res, next) => 
   }
 });
 
-// GET /api/notifications/admin/audit-logs — Security & Activity Audit Logs
-router.get('/admin/audit-logs', requireAuth, requireStaff, async (_req, res, next) => {
+// GET /api/notifications/admin/audit-logs — Security & Activity Audit Logs (Khusus Owner & Admin)
+router.get('/admin/audit-logs', requireAuth, requireRoles('owner', 'admin'), async (_req, res, next) => {
   try {
     const result = await query(
       `SELECT a.*, u.name AS user_name, u.email AS user_email

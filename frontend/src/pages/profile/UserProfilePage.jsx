@@ -15,12 +15,14 @@ import {
   Clock,
   FileText,
   Gift,
+  CalendarClock,
 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { formatDateID, formatIDR, CATEGORY_LABELS, INVOICE_TYPE_LABELS } from '../../lib/format';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { StatusBadge } from '../../components/ui/StatusBadge';
+import { PaymentScheduleCard } from '../../components/ui/PaymentScheduleCard';
 import { DocumentHead } from '../../components/seo/DocumentHead';
 import { MidtransCheckoutModal } from '../../components/midtrans/MidtransCheckoutModal';
 import { PortalTickets } from '../portal/PortalTickets';
@@ -252,6 +254,27 @@ export function UserProfilePage() {
                                 <div className="h-full rounded-full bg-brand-700" style={{ width: `${p.progress_percent}%` }} />
                               </div>
                             </div>
+                            {p.paymentPlan && (
+                              <div
+                                className={`mt-3 flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-[11px] ${
+                                  p.paymentPlan.isFullyPaid
+                                    ? 'bg-emerald-50 text-emerald-800'
+                                    : 'bg-[#FAF7F2] text-[#1F1610] border border-brand-200/70'
+                                }`}
+                              >
+                                {p.paymentPlan.isFullyPaid ? (
+                                  <span className="font-bold">Pembayaran Lunas 100%</span>
+                                ) : p.paymentPlan.nextPayment ? (
+                                  <span className="truncate">
+                                    <strong className="text-brand-700">Bayar selanjutnya:</strong>{' '}
+                                    {p.paymentPlan.nextPayment.shortLabel} ({formatIDR(p.paymentPlan.nextPayment.amount)})
+                                    {(p.paymentPlan.nextPayment.dueDate || p.paymentPlan.nextPayment.estimatedDate)
+                                      ? ` • ${formatDateID(p.paymentPlan.nextPayment.dueDate || p.paymentPlan.nextPayment.estimatedDate)}`
+                                      : ''}
+                                  </span>
+                                ) : null}
+                              </div>
+                            )}
                             <div className="mt-4 flex items-center justify-between text-xs text-slate-500">
                               <span className="inline-flex items-center gap-1">
                                 <Clock className="h-3.5 w-3.5" />Target: {formatDateID(p.target_end_date)}
@@ -290,6 +313,15 @@ export function UserProfilePage() {
                                       : 'Dibatalkan'
                                   }
                                 />
+                                <span
+                                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                    ord.payment_preference === 'lunas'
+                                      ? 'bg-emerald-50 text-emerald-700'
+                                      : 'bg-[#FAF7F2] text-brand-700 border border-brand-200/70'
+                                  }`}
+                                >
+                                  {ord.payment_preference === 'lunas' ? 'Lunas 100%' : 'Skema DP'}
+                                </span>
                                 <span className="text-xs text-slate-400">{formatDateID(ord.created_at)}</span>
                               </div>
                               <p className="mt-1 text-sm font-extrabold text-[#1F1610]">{ord.project_title}</p>
@@ -318,6 +350,31 @@ export function UserProfilePage() {
               {/* TAB 2: PENAWARAN & TAGIHAN MIDTRANS */}
               {activeTab === 'tagihan' && (
                 <div className="space-y-8">
+                  {/* Jadwal Pembayaran Proyek & Info Kapan Harus Bayar Selanjutnya */}
+                  {data.projects?.some((p) => p.paymentPlan) && (
+                    <div>
+                      <h2 className="flex items-center gap-2 text-base font-extrabold text-[#1F1610]">
+                        <CalendarClock className="h-4 w-4 text-brand-700" /> Jadwal Pembayaran Proyek
+                      </h2>
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        Pantau skema pembayaran (DP bertahap vs Lunas 100%) dan kapan tahap pembayaran berikutnya dijadwalkan.
+                      </p>
+                      <div className="mt-3 space-y-4">
+                        {data.projects
+                          .filter((p) => p.paymentPlan)
+                          .map((p) => (
+                            <PaymentScheduleCard
+                              key={p.id}
+                              projectCode={p.project_code}
+                              projectTitle={p.title}
+                              paymentPlan={p.paymentPlan}
+                              onPayInvoice={handlePayClick}
+                            />
+                          ))}
+                      </div>
+                    </div>
+                  )}
+
                   <div>
                     <h2 className="flex items-center gap-2 text-base font-extrabold text-[#1F1610]">
                       <FileText className="h-4 w-4 text-brand-700" /> Penawaran Resmi ({data.proposals?.length || 0})

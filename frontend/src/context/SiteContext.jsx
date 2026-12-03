@@ -21,6 +21,8 @@ const DEFAULT_SETTINGS = {
 const SiteContext = createContext({
   settings: DEFAULT_SETTINGS,
   isProduction: false,
+  allowDemoGoogleAuth: false,
+  adminRequire2FA: false,
   midtransMode: 'simulation',
   refreshSettings: async () => {},
 });
@@ -28,6 +30,8 @@ const SiteContext = createContext({
 export function SiteProvider({ children }) {
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [isProduction, setIsProduction] = useState(false);
+  const [allowDemoGoogleAuth, setAllowDemoGoogleAuth] = useState(false);
+  const [adminRequire2FA, setAdminRequire2FA] = useState(false);
   const [midtransMode, setMidtransMode] = useState('simulation');
 
   const refreshSettings = useCallback(async () => {
@@ -35,6 +39,8 @@ export function SiteProvider({ children }) {
       const data = await api.get('/api/content/settings');
       if (data?.settings) setSettings({ ...DEFAULT_SETTINGS, ...data.settings });
       setIsProduction(Boolean(data?.isProduction));
+      setAllowDemoGoogleAuth(Boolean(data?.allowDemoGoogleAuth));
+      setAdminRequire2FA(Boolean(data?.adminRequire2FA));
       if (data?.midtransMode) setMidtransMode(data.midtransMode);
     } catch {
       // keep safe defaults
@@ -46,7 +52,7 @@ export function SiteProvider({ children }) {
   }, [refreshSettings]);
 
   return (
-    <SiteContext.Provider value={{ settings, isProduction, midtransMode, refreshSettings }}>
+    <SiteContext.Provider value={{ settings, isProduction, allowDemoGoogleAuth, adminRequire2FA, midtransMode, refreshSettings }}>
       {children}
     </SiteContext.Provider>
   );

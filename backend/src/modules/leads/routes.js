@@ -6,16 +6,19 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { query, withTransaction } from '../../config/db.js';
 import { env } from '../../config/env.js';
-import { optionalAuth, requireAuth, requireStaff, setAuthCookies, signAuthToken } from '../../middleware/auth.js';
+import { optionalAuth, requireAuth, requireRoles, setAuthCookies, signAuthToken } from '../../middleware/auth.js';
 import { publicSubmitLimiter } from '../../middleware/rateLimiter.js';
 import { uploadMiddleware } from '../../middleware/upload.js';
 import { recordAuditLog } from '../../middleware/audit.js';
-import { formatIDR, generateCode, generateReferralCode, sanitizeText } from '../../utils/formatters.js';
+import { formatDateID, formatIDR, generateCode, generateReferralCode, sanitizeText } from '../../utils/formatters.js';
+import { getSiteSettings } from '../../utils/siteSettings.js';
+import { buildProposalPaymentSchedule } from '../../utils/paymentSchedule.js';
 import { calculatePaymentSplit, estimateProjectPricing, getAvailableFeatureAddons } from '../../utils/pricingEstimator.js';
 import { generateContractPdf } from '../../utils/pdfGenerator.js';
 import { notifyUser, sendEmail } from '../notifications/service.js';
 
 const router = Router();
+const SALES_PIPELINE_ROLES = ['owner', 'admin', 'sales', 'pm'];
 
 // =========================
 // BRIEF & ESTIMATOR (F-04, F-05)
@@ -75,6 +78,7 @@ router.post('/brief', publicSubmitLimiter, requireAuth, uploadMiddleware.single(
       requirements: z.string().min(10, 'Jelaskan kebutuhan Anda minimal 10 karakter').max(5000),
       budget_range: z.string().max(100).optional().default(''),
       target_deadline: z.string().max(100).optional().default(''),
+      payment_preference: z.enum(['dp', 'lunas']).optional().default('dp'),
       referral_code_used: z.string().max(32).optional().default(''),
       pdp_consent: z.union([z.literal(true), z.literal('true')]),
     });
@@ -97,8 +101,8 @@ router.post('/brief', publicSubmitLimiter, requireAuth, uploadMiddleware.single(
         lead_code, user_id, name, email, phone, company_name, business_field, city, desired_domain, package_slug, persona,
         service_category, project_title, requirements, features_selected,
         budget_range, target_deadline, estimated_min_price, estimated_max_price,
-        attachment_path, attachment_name, referral_code_used, pdp_consent_at
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,NOW())
+        attachment_path, attachment_name, referral_code_used, payment_preference, pdp_consent_at
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,NOW())
       RETURNING *`,
       [
         leadCode,
@@ -123,6 +127,7 @@ router.post('/brief', publicSubmitLimiter, requireAuth, uploadMiddleware.single(
         attachmentPath,
         attachmentName,
         sanitizeText(d.referral_code_used),
+        d.payment_preference,
       ]
     );
 
@@ -150,8 +155,9 @@ router.post('/brief', publicSubmitLimiter, requireAuth, uploadMiddleware.single(
       metadata: { leadId: lead.id, leadCode },
     });
 
+    const site = await getSiteSettings();
     await sendEmail({
-      to: 'sales@karsakode.id',
+      to: site.sales_email || site.email,
       subject: `[Lead Baru ${leadCode}] ${lead.project_title} (${lead.persona.toUpperCase()})`,
       text: `Lead baru dari ${lead.name} (${lead.company_name || '-'}, ${lead.phone}).\nEstimasi: ${formatIDR(estimate.minPrice)} - ${formatIDR(estimate.maxPrice)}.\nBuka dasbor admin: ${env.frontendUrl}/admin/leads`,
       eventType: 'admin_new_lead',
@@ -171,7 +177,7 @@ router.post('/brief', publicSubmitLimiter, requireAuth, uploadMiddleware.single(
 // ADMIN LEADS PIPELINE (F-17)
 // =========================
 
-router.get('/admin/leads', requireAuth, requireStaff, async (req, res, next) => {
+router.get('/admin/leads', requireAuth, requireRoles(...SALES_PIPELINE_ROLES), async (req, res, next) => {
   try {
     const { status } = req.query;
     const params = [];
@@ -194,7 +200,7 @@ router.get('/admin/leads', requireAuth, requireStaff, async (req, res, next) => 
   }
 });
 
-router.get('/admin/leads/:id', requireAuth, requireStaff, async (req, res, next) => {
+router.get('/admin/leads/:id', requireAuth, requireRoles(...SALES_PIPELINE_ROLES), async (req, res, next) => {
   try {
     const result = await query(
       `SELECT l.*, u.name AS assigned_name
@@ -210,7 +216,7 @@ router.get('/admin/leads/:id', requireAuth, requireStaff, async (req, res, next)
   }
 });
 
-router.patch('/admin/leads/:id', requireAuth, requireStaff, async (req, res, next) => {
+router.patch('/admin/leads/:id', requireAuth, requireRoles(...SALES_PIPELINE_ROLES), async (req, res, next) => {
   try {
     const schema = z.object({
       status: z.enum(['baru', 'dihubungi', 'penawaran', 'menang', 'kalah']).optional(),
@@ -235,7 +241,7 @@ router.patch('/admin/leads/:id', requireAuth, requireStaff, async (req, res, nex
 });
 
 // GET /api/leads/admin/leads/:id/attachment — Unduh lampiran brief secara aman (khusus staf)
-router.get('/admin/leads/:id/attachment', requireAuth, requireStaff, async (req, res, next) => {
+router.get('/admin/leads/:id/attachment', requireAuth, requireRoles(...SALES_PIPELINE_ROLES), async (req, res, next) => {
   try {
     const leadRes = await query('SELECT attachment_path, attachment_name FROM leads WHERE id = $1', [req.params.id]);
     const lead = leadRes.rows[0];
@@ -257,7 +263,7 @@ router.get('/admin/leads/:id/attachment', requireAuth, requireStaff, async (req,
 // =========================
 
 // Admin: list proposals
-router.get('/admin/proposals', requireAuth, requireStaff, async (_req, res, next) => {
+router.get('/admin/proposals', requireAuth, requireRoles(...SALES_PIPELINE_ROLES), async (_req, res, next) => {
   try {
     const result = await query(
       `SELECT p.*, l.lead_code, u.name AS created_by_name
@@ -303,7 +309,7 @@ router.get('/my-proposals', requireAuth, async (req, res, next) => {
 });
 
 // Admin: create proposal & send link to client (F-08)
-router.post('/admin/proposals', requireAuth, requireStaff, async (req, res, next) => {
+router.post('/admin/proposals', requireAuth, requireRoles(...SALES_PIPELINE_ROLES), async (req, res, next) => {
   try {
     const schema = z.object({
       lead_id: z.string().uuid().nullable().optional(),
@@ -398,7 +404,7 @@ router.post('/admin/proposals', requireAuth, requireStaff, async (req, res, next
 });
 
 // Admin: edit proposal (selama belum disetujui klien)
-router.put('/admin/proposals/:id', requireAuth, requireStaff, async (req, res, next) => {
+router.put('/admin/proposals/:id', requireAuth, requireRoles(...SALES_PIPELINE_ROLES), async (req, res, next) => {
   try {
     const schema = z.object({
       title: z.string().min(4).max(220),
@@ -454,7 +460,7 @@ router.put('/admin/proposals/:id', requireAuth, requireStaff, async (req, res, n
 });
 
 // Admin: delete proposal (selama belum disetujui)
-router.delete('/admin/proposals/:id', requireAuth, requireStaff, async (req, res, next) => {
+router.delete('/admin/proposals/:id', requireAuth, requireRoles(...SALES_PIPELINE_ROLES), async (req, res, next) => {
   try {
     const deleted = await query("DELETE FROM proposals WHERE id = $1 AND status != 'disetujui' RETURNING id", [req.params.id]);
     if (!deleted.rows[0]) {
@@ -480,6 +486,34 @@ router.get('/proposals/view/:token', optionalAuth, async (req, res, next) => {
       proposal.pelunasan_percentage
     );
 
+    const scheduleBaseDate = proposal.approved_at ? new Date(proposal.approved_at) : new Date();
+    const isProposalFullUpfront = Number(proposal.dp_percentage) >= 100;
+    const dpOptionPct = isProposalFullUpfront ? 50 : Number(proposal.dp_percentage);
+    const terminOptionPct = isProposalFullUpfront ? 0 : Number(proposal.termin_percentage);
+    const pelunasanOptionPct = isProposalFullUpfront ? 50 : Number(proposal.pelunasan_percentage);
+
+    const dpSchedule = buildProposalPaymentSchedule({
+      totalPrice: proposal.total_price,
+      dpPercentage: dpOptionPct,
+      terminPercentage: terminOptionPct,
+      pelunasanPercentage: pelunasanOptionPct,
+      milestonesPlan: proposal.milestones_plan,
+      durationDays: proposal.duration_days,
+      baseDate: scheduleBaseDate,
+    });
+
+    const lunasSchedule = buildProposalPaymentSchedule({
+      totalPrice: proposal.total_price,
+      dpPercentage: 100,
+      terminPercentage: 0,
+      pelunasanPercentage: 0,
+      milestonesPlan: proposal.milestones_plan,
+      durationDays: proposal.duration_days,
+      baseDate: scheduleBaseDate,
+    });
+
+    const activeSchedule = isProposalFullUpfront ? lunasSchedule : dpSchedule;
+
     // Also return associated project/contract/invoice if already approved
     let project = null;
     let contract = null;
@@ -490,20 +524,29 @@ router.get('/proposals/view/:token', optionalAuth, async (req, res, next) => {
       if (project) {
         const [contRes, invRes] = await Promise.all([
           query('SELECT id, contract_number, signed_at FROM contracts WHERE project_id = $1', [project.id]),
-          query("SELECT id, invoice_number, order_id, amount, status FROM invoices WHERE project_id = $1 AND invoice_type = 'dp' ORDER BY created_at DESC LIMIT 1", [project.id]),
+          query("SELECT id, invoice_number, order_id, invoice_type, amount, status, due_date FROM invoices WHERE project_id = $1 AND invoice_type IN ('dp', 'paket') ORDER BY created_at DESC LIMIT 1", [project.id]),
         ]);
         contract = contRes.rows[0] || null;
         dpInvoice = invRes.rows[0] || null;
       }
     }
 
-    res.json({ proposal, paymentSplit, project, contract, dpInvoice });
+    res.json({
+      proposal,
+      paymentSplit,
+      activeSchedule,
+      dpSchedule,
+      lunasSchedule,
+      project,
+      contract,
+      dpInvoice,
+    });
   } catch (err) {
     next(err);
   }
 });
 
-// Client approves proposal online -> AUTO generates Project, Milestones, PDF Contract (F-10), and DP 40% Invoice!
+// Client approves proposal online -> AUTO generates Project, Milestones, PDF Contract (F-10), and DP or Lunas Invoice!
 router.post('/proposals/:token/approve', optionalAuth, async (req, res, next) => {
   try {
     const schema = z.object({
@@ -511,8 +554,9 @@ router.post('/proposals/:token/approve', optionalAuth, async (req, res, next) =>
       agree_terms: z.literal(true, {
         errorMap: () => ({ message: 'Anda wajib menyetujui syarat kontrak & skema pembayaran.' }),
       }),
+      payment_mode: z.enum(['dp', 'lunas']).optional(),
     });
-    const { signer_name } = schema.parse(req.body);
+    const { signer_name, payment_mode } = schema.parse(req.body);
 
     const output = await withTransaction(async (client) => {
       const propRes = await client.query('SELECT * FROM proposals WHERE share_token = $1 FOR UPDATE', [req.params.token]);
@@ -571,12 +615,43 @@ router.post('/proposals/:token/approve', optionalAuth, async (req, res, next) =>
       const approvedIp = req.ip || req.headers['x-forwarded-for'] || 'unknown';
       const approvedUa = req.headers['user-agent'] || '';
 
-      // 1. Mark proposal approved
+      // Tentukan skema bayar final berdasarkan pilihan klien (DP vs Langsung Lunas 100%)
+      let finalDpPct = Number(proposal.dp_percentage ?? 40);
+      let finalTerminPct = Number(proposal.termin_percentage ?? 40);
+      let finalPelunasanPct = Number(proposal.pelunasan_percentage ?? 20);
+
+      if (payment_mode === 'lunas') {
+        finalDpPct = 100;
+        finalTerminPct = 0;
+        finalPelunasanPct = 0;
+      } else if (payment_mode === 'dp' && finalDpPct >= 100) {
+        finalDpPct = 50;
+        finalTerminPct = 0;
+        finalPelunasanPct = 50;
+      }
+
+      const isFullUpfront = finalDpPct >= 100;
+      const effectiveProposal = {
+        ...proposal,
+        dp_percentage: finalDpPct,
+        termin_percentage: finalTerminPct,
+        pelunasan_percentage: finalPelunasanPct,
+      };
+
+      // 1. Mark proposal approved & persist chosen payment split
       await client.query(
         `UPDATE proposals
-         SET status = 'disetujui', client_id = $1, approved_at = $2, approved_ip = $3, approved_user_agent = $4, updated_at = NOW()
-         WHERE id = $5`,
-        [clientUser.id, approvedAt, approvedIp, approvedUa, proposal.id]
+         SET status = 'disetujui',
+             client_id = $1,
+             dp_percentage = $2,
+             termin_percentage = $3,
+             pelunasan_percentage = $4,
+             approved_at = $5,
+             approved_ip = $6,
+             approved_user_agent = $7,
+             updated_at = NOW()
+         WHERE id = $8`,
+        [clientUser.id, finalDpPct, finalTerminPct, finalPelunasanPct, approvedAt, approvedIp, approvedUa, proposal.id]
       );
 
       // Update associated lead status to 'menang'
@@ -584,7 +659,7 @@ router.post('/proposals/:token/approve', optionalAuth, async (req, res, next) =>
         await client.query("UPDATE leads SET status = 'menang', updated_at = NOW() WHERE id = $1", [proposal.lead_id]);
       }
 
-      // 2. Create Project (status: menunggu_dp — pengerjaan dimulai setelah DP lunas!)
+      // 2. Create Project (status: menunggu_dp — pengerjaan dimulai setelah pembayaran pertama lunas!)
       const projectCode = generateCode('PRJ');
       const targetEnd = new Date(Date.now() + Number(proposal.duration_days || 30) * 86400000);
       const projRes = await client.query(
@@ -621,7 +696,7 @@ router.post('/proposals/:token/approve', optionalAuth, async (req, res, next) =>
       const contractNumber = generateCode('KTR');
       const pdfInfo = await generateContractPdf({
         contractNumber,
-        proposal,
+        proposal: effectiveProposal,
         client: {
           name: sanitizeText(signer_name),
           email: clientUser.email,
@@ -638,56 +713,71 @@ router.post('/proposals/:token/approve', optionalAuth, async (req, res, next) =>
         [contractNumber, proposal.id, project.id, clientUser.id, pdfInfo.relativePath, sanitizeText(signer_name), approvedAt, approvedIp]
       );
 
-      // 5. Auto-issue DP Invoice (40% default) ready for Midtrans payment
-      const split = calculatePaymentSplit(
-        proposal.total_price,
-        proposal.dp_percentage,
-        proposal.termin_percentage,
-        proposal.pelunasan_percentage
-      );
+      // 5. Auto-issue First Invoice (DP atau Lunas 100%) ready for Midtrans payment
+      const schedule = buildProposalPaymentSchedule({
+        totalPrice: proposal.total_price,
+        dpPercentage: finalDpPct,
+        terminPercentage: finalTerminPct,
+        pelunasanPercentage: finalPelunasanPct,
+        milestonesPlan: proposal.milestones_plan,
+        durationDays: proposal.duration_days,
+        baseDate: approvedAt,
+      });
+      const firstAmount = isFullUpfront ? schedule.split.total : schedule.split.dp.amount;
+      const invoiceType = isFullUpfront ? 'paket' : 'dp';
+      const invoiceDesc = isFullUpfront
+        ? `Pembayaran Lunas (100%) — ${proposal.title}`
+        : `DP ${finalDpPct}% — ${proposal.title}`;
       const invoiceNumber = generateCode('INV');
-      const orderId = `KRSA-DP-${Date.now()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+      const orderId = `KRSA-${isFullUpfront ? 'LUNAS' : 'DP'}-${Date.now()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
       const dueDate = new Date(Date.now() + 7 * 86400000);
 
       const invRes = await client.query(
         `INSERT INTO invoices (invoice_number, order_id, project_id, client_id, invoice_type, description, amount, status, due_date, expires_at)
-         VALUES ($1,$2,$3,$4,'dp',$5,$6,'belum_dibayar',$7,$7) RETURNING *`,
+         VALUES ($1,$2,$3,$4,$5,$6,$7,'belum_dibayar',$8,$8) RETURNING *`,
         [
           invoiceNumber,
           orderId,
           project.id,
           clientUser.id,
-          `DP ${proposal.dp_percentage}% — ${proposal.title}`,
-          split.dp.amount,
+          invoiceType,
+          invoiceDesc,
+          firstAmount,
           dueDate,
         ]
       );
 
-      // 6. Track 10% Referral Commission if this client was referred and it's their first project
+      // 6. Hitung Komisi Referral secara dinamis dari site_settings.referral_commission_percent
       if (clientUser.referred_by_user_id) {
         const priorRef = await client.query('SELECT id FROM referrals WHERE referred_client_id = $1', [clientUser.id]);
         if (priorRef.rows.length === 0) {
-          const commissionAmount = Math.round(Number(proposal.total_price) * 0.1);
-          await client.query(
-            `INSERT INTO referrals (referrer_user_id, referred_client_id, project_id, project_value, commission_rate, commission_amount, status)
-             VALUES ($1,$2,$3,$4,10.00,$5,'menunggu_pelunasan')`,
-            [clientUser.referred_by_user_id, clientUser.id, project.id, proposal.total_price, commissionAmount]
-          );
+          const siteSettings = await getSiteSettings(client);
+          const commissionRate = Math.max(0, Math.min(50, Number(siteSettings.referral_commission_percent ?? 10)));
+          if (commissionRate > 0) {
+            const commissionAmount = Math.round((Number(proposal.total_price) * commissionRate) / 100);
+            await client.query(
+              `INSERT INTO referrals (referrer_user_id, referred_client_id, project_id, project_value, commission_rate, commission_amount, status)
+               VALUES ($1,$2,$3,$4,$5,$6,'menunggu_pelunasan')`,
+              [clientUser.referred_by_user_id, clientUser.id, project.id, proposal.total_price, commissionRate, commissionAmount]
+            );
+          }
         }
       }
 
       return {
-        proposal,
+        proposal: effectiveProposal,
         project,
         contract: contractRes.rows[0],
         dpInvoice: invRes.rows[0],
         clientUser,
+        isFullUpfront,
+        schedule,
         isNewlyProvisioned,
         activationResetToken,
       };
     });
 
-    // If a brand new client account was just created on approval, log them in immediately so they can pay DP & download contract right away
+    // If a brand new client account was just created on approval, log them in immediately so they can pay & download contract right away
     if (output.isNewlyProvisioned && !req.user) {
       const authToken = signAuthToken(output.clientUser);
       setAuthCookies(res, authToken);
@@ -697,12 +787,21 @@ router.post('/proposals/:token/approve', optionalAuth, async (req, res, next) =>
       ? `\n\nAkun Portal Klien Anda telah dibuat otomatis. Atur kata sandi permanen Anda di:\n${env.frontendUrl}/reset-password?token=${output.activationResetToken}`
       : '';
 
+    const nextStage = output.schedule?.nextAfterFirst;
+    const nextPaymentNote = output.isFullUpfront
+      ? '\nSkema dipilih: Langsung Lunas 100% (tidak ada tagihan termin atau pelunasan lanjutan).'
+      : nextStage
+      ? `\nPembayaran berikutnya (${nextStage.label} sebesar ${formatIDR(nextStage.amount)}): ${nextStage.whenText} (estimasi ${formatDateID(nextStage.estimatedDate)}).`
+      : '';
+
+    const invoiceLabel = output.isFullUpfront ? 'Pembayaran Lunas (100%)' : `DP ${output.proposal.dp_percentage}%`;
+
     await notifyUser({
       user: output.clientUser,
-      subject: `Kontrak ${output.contract.contract_number} & Invoice DP Siap Dibayar`,
-      message: `Terima kasih telah menyetujui penawaran "${output.proposal.title}".\nDokumen Kontrak PDF telah tersimpan di Portal Klien.\nSilakan selesaikan pembayaran DP sebesar ${formatIDR(output.dpInvoice.amount)} melalui Midtrans agar pengerjaan segera dimulai: ${env.frontendUrl}/portal/tagihan${activationNote}`,
+      subject: `Kontrak ${output.contract.contract_number} & Invoice ${invoiceLabel} Siap Dibayar`,
+      message: `Terima kasih telah menyetujui penawaran "${output.proposal.title}".\nDokumen Kontrak PDF telah tersimpan di Portal Klien.\nSilakan selesaikan pembayaran ${invoiceLabel} sebesar ${formatIDR(output.dpInvoice.amount)} melalui Midtrans (batas bayar ${formatDateID(output.dpInvoice.due_date)}) agar pengerjaan segera dimulai: ${env.frontendUrl}/profil?tab=tagihan${nextPaymentNote}${activationNote}`,
       eventType: 'proposal_approved',
-      metadata: { projectId: output.project.id, contractId: output.contract.id },
+      metadata: { projectId: output.project.id, contractId: output.contract.id, paymentMode: output.isFullUpfront ? 'lunas' : 'dp' },
     });
 
     await recordAuditLog({
@@ -711,13 +810,17 @@ router.post('/proposals/:token/approve', optionalAuth, async (req, res, next) =>
       entityType: 'proposal',
       entityId: output.proposal.id,
       req,
+      details: { paymentMode: output.isFullUpfront ? 'lunas' : 'dp' },
     });
 
     res.json({
-      message: 'Penawaran berhasil disetujui! Kontrak PDF dan Invoice DP telah diterbitkan otomatis.',
+      message: output.isFullUpfront
+        ? 'Penawaran disetujui dengan skema Lunas 100%! Kontrak PDF dan Invoice Pelunasan Penuh telah diterbitkan.'
+        : `Penawaran disetujui dengan skema DP ${output.proposal.dp_percentage}%! Kontrak PDF dan Invoice DP telah diterbitkan.${nextStage ? ` Pembayaran berikutnya (${nextStage.shortLabel}) dijadwalkan sekitar ${formatDateID(nextStage.estimatedDate)}.` : ''}`,
       project: output.project,
       contract: output.contract,
       dpInvoice: output.dpInvoice,
+      paymentSchedule: output.schedule,
       autoLoggedIn: Boolean(output.isNewlyProvisioned),
     });
   } catch (err) {
@@ -739,8 +842,9 @@ router.post('/proposals/:token/request-revision', optionalAuth, async (req, res,
     if (!updated.rows[0]) {
       return res.status(404).json({ error: 'Penawaran tidak ditemukan atau tidak dapat direvisi.' });
     }
+    const site = await getSiteSettings();
     await sendEmail({
-      to: 'sales@karsakode.id',
+      to: site.sales_email || site.email,
       subject: `[Revisi Penawaran] ${updated.rows[0].proposal_number}`,
       text: `Klien ${updated.rows[0].client_name} meminta penyesuaian penawaran:\n\n${feedback}`,
       eventType: 'proposal_revision_requested',

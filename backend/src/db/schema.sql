@@ -434,11 +434,12 @@ CREATE TABLE IF NOT EXISTS site_settings (
 
 INSERT INTO site_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
 
--- Tambahan kolom biodata usaha/PT pada tabel leads (aman untuk migrasi ulang)
+-- Tambahan kolom biodata usaha/PT & preferensi pembayaran pada tabel leads (aman untuk migrasi ulang)
 ALTER TABLE leads ADD COLUMN IF NOT EXISTS business_field VARCHAR(120);
 ALTER TABLE leads ADD COLUMN IF NOT EXISTS city VARCHAR(120);
 ALTER TABLE leads ADD COLUMN IF NOT EXISTS desired_domain VARCHAR(180);
 ALTER TABLE leads ADD COLUMN IF NOT EXISTS package_slug VARCHAR(120);
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS payment_preference VARCHAR(20) NOT NULL DEFAULT 'dp';
 
 -- 21. Daftar Klien / Perusahaan yang Pernah Menggunakan Jasa (Bukti Kepercayaan, dikelola dari CMS Admin)
 CREATE TABLE IF NOT EXISTS clients (

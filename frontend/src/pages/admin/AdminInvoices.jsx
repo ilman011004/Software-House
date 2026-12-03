@@ -1,22 +1,27 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, RefreshCw, Bell, ShieldCheck, ShieldAlert } from 'lucide-react';
+import { Plus, RefreshCw, Bell, ShieldCheck, ShieldAlert, CalendarClock } from 'lucide-react';
 import { api } from '../../lib/api';
+import { useAuth } from '../../context/AuthContext';
 import { formatDateID, formatDateTimeID, formatIDR, INVOICE_TYPE_LABELS } from '../../lib/format';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { DocumentHead } from '../../components/seo/DocumentHead';
 
 /**
- * F-11, F-12, F-13: Admin daftar invoice, terbit ulang invoice kedaluwarsa, pengingat jatuh tempo & log webhook Midtrans
+ * F-11, F-12, F-13: Admin daftar invoice, terbit ulang invoice kedaluwarsa, pengingat jatuh tempo, tagihan berulang & log webhook Midtrans
  */
 export function AdminInvoices() {
+  const { user } = useAuth();
+  const isOwnerOrAdmin = ['owner', 'admin'].includes(user?.role);
   const [invoices, setInvoices] = useState([]);
   const [webhookLogs, setWebhookLogs] = useState([]);
   const [msg, setMsg] = useState('');
 
   const load = () => {
     api.get('/api/billing/invoices').then((d) => setInvoices(d.invoices || []));
-    api.get('/api/billing/admin/webhook-logs').then((d) => setWebhookLogs(d.logs || []));
+    if (isOwnerOrAdmin) {
+      api.get('/api/billing/admin/webhook-logs').then((d) => setWebhookLogs(d.logs || [])).catch(() => {});
+    }
   };
 
   useEffect(() => {
@@ -41,6 +46,12 @@ export function AdminInvoices() {
     load();
   };
 
+  const handleRunRecurringBilling = async () => {
+    const res = await api.post('/api/billing/admin/run-recurring-billing');
+    setMsg(`Penagihan pemeliharaan bulanan selesai. Tagihan baru diterbitkan: ${res.generatedCount}.`);
+    load();
+  };
+
   return (
     <div className="space-y-6">
       <DocumentHead title="Invoice & Midtrans | Dasbor Admin" />
@@ -48,11 +59,16 @@ export function AdminInvoices() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-extrabold text-slate-900">Invoice &amp; Verifikasi Midtrans</h2>
-          <p className="text-sm text-slate-500">Terbitkan invoice DP/Termin/Pelunasan, kirim pengingat jatuh tempo, dan pantau webhook SHA-512.</p>
+          <p className="text-sm text-slate-500">Terbitkan invoice DP/Termin/Pelunasan, jalankan tagihan pemeliharaan bulanan otomatis, dan pantau webhook SHA-512.</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {isOwnerOrAdmin && (
+            <button type="button" onClick={handleRunRecurringBilling} className="btn-secondary text-xs">
+              <CalendarClock className="h-4 w-4" /> Jalankan Tagihan Bulanan
+            </button>
+          )}
           <button type="button" onClick={handleRunBatchReminders} className="btn-secondary text-xs">
-            <Bell className="h-4 w-4" /> Jalankan Pengingat Jatuh Tempo
+            <Bell className="h-4 w-4" /> Pengingat Jatuh Tempo
           </button>
           <Link to="/admin/tagihan/baru" className="btn-primary text-xs">
             <Plus className="h-4 w-4" /> Terbitkan Invoice

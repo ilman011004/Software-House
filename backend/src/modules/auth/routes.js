@@ -9,7 +9,9 @@ import {
   clearAuthCookies,
   isStaffRole,
   requireAuth,
+  requireRoles,
   requireStaff,
+  requireStaffAllowPending2FA,
   setAuthCookies,
   signAuthToken,
   signTwoFaChallengeToken,
@@ -17,6 +19,7 @@ import {
 import { loginLimiter } from '../../middleware/rateLimiter.js';
 import { recordAuditLog } from '../../middleware/audit.js';
 import { generateReferralCode, sanitizeText } from '../../utils/formatters.js';
+import { getSiteSettings } from '../../utils/siteSettings.js';
 import { buildOtpAuthUri, generateTotpSecret, verifyTotpCode } from '../../utils/totp.js';
 import { streamPersonalDataPdf } from '../../utils/pdfGenerator.js';
 import { sendEmail } from '../notifications/service.js';
@@ -100,12 +103,15 @@ router.post('/register', loginLimiter, async (req, res, next) => {
     const token = signAuthToken(user);
     const csrfToken = setAuthCookies(res, token);
 
+    const site = await getSiteSettings();
+    const refPct = Number(site.referral_commission_percent ?? 10);
+
     await recordAuditLog({ userId: user.id, action: 'user.register', entityType: 'user', entityId: user.id, req });
     await sendEmail({
       userId: user.id,
       to: user.email,
-      subject: `Selamat Datang di ${env.appName}`,
-      text: `Halo ${user.name},\n\nAkun Portal Klien Anda telah aktif. Anda dapat memantau penawaran, progres milestone, kontrak, dan tagihan di ${env.frontendUrl}/portal.\nKode referral Anda: ${user.referral_code} (komisi 10% untuk setiap klien baru yang menyelesaikan proyek pertama).`,
+      subject: `Selamat Datang di ${site.brand_name}`,
+      text: `Halo ${user.name},\n\nAkun Anda telah aktif. Anda dapat memantau penawaran, progres proyek, kontrak, dan tagihan di ${env.frontendUrl}/profil.\nKode referral Anda: ${user.referral_code} (komisi ${refPct}% untuk setiap klien baru yang menyelesaikan proyek pertama).`,
       eventType: 'user_welcome',
     });
 
@@ -139,7 +145,7 @@ router.post('/login', loginLimiter, async (req, res, next) => {
       return res.status(401).json({ error: 'Email atau kata sandi tidak sesuai.' });
     }
 
-    // Check 2FA TOTP for internal admin/staff accounts that enabled 2FA
+    // Check 2FA TOTP for internal admin/staff accounts
     if (isStaffRole(user.role) && user.totp_enabled) {
       const challengeToken = signTwoFaChallengeToken(user);
       return res.json({
@@ -148,6 +154,8 @@ router.post('/login', loginLimiter, async (req, res, next) => {
         message: 'Masukkan kode 6 digit dari aplikasi Authenticator Anda.',
       });
     }
+
+    const requiresTwoFactorSetup = isStaffRole(user.role) && env.adminRequire2FA && !user.totp_enabled;
 
     const safeUser = {
       id: user.id,
@@ -161,11 +169,11 @@ router.post('/login', loginLimiter, async (req, res, next) => {
       referral_code: user.referral_code,
     };
 
-    const token = signAuthToken(safeUser, { twoFaVerified: true });
+    const token = signAuthToken(safeUser, { twoFaVerified: !requiresTwoFactorSetup });
     const csrfToken = setAuthCookies(res, token);
     await recordAuditLog({ userId: user.id, action: 'auth.login_success', entityType: 'user', entityId: user.id, req });
 
-    res.json({ user: safeUser, csrfToken });
+    res.json({ user: safeUser, csrfToken, ...(requiresTwoFactorSetup ? { requiresTwoFactorSetup: true } : {}) });
   } catch (err) {
     next(err);
   }
@@ -222,7 +230,7 @@ router.post('/login/2fa', loginLimiter, async (req, res, next) => {
 });
 
 // POST /api/auth/google — Login/Register dengan Akun Google (F-07)
-// Mendukung Google ID Token real (jika GOOGLE_CLIENT_ID diset) atau mode demo lokal
+// Wajib Google ID Token terverifikasi; simulator lokal hanya aktif jika ALLOW_DEMO_GOOGLE_AUTH=true di development & dilarang untuk akun staf/admin.
 router.post('/google', loginLimiter, async (req, res, next) => {
   try {
     const schema = z.object({
@@ -235,6 +243,7 @@ router.post('/google', loginLimiter, async (req, res, next) => {
     let googleEmail = null;
     let googleName = null;
     let googleSub = null;
+    let isDemoFallback = false;
 
     if (idToken && env.googleClientId) {
       const verifyResp = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
@@ -245,16 +254,22 @@ router.post('/google', loginLimiter, async (req, res, next) => {
       if (gData.aud !== env.googleClientId) {
         return res.status(401).json({ error: 'Client ID Google tidak sesuai.' });
       }
+      if (gData.email_verified !== 'true' && gData.email_verified !== true) {
+        return res.status(401).json({ error: 'Email akun Google Anda belum terverifikasi.' });
+      }
       googleEmail = gData.email.toLowerCase();
       googleName = gData.name || googleEmail.split('@')[0];
       googleSub = gData.sub;
-    } else if (!env.isProd && fallbackEmail) {
-      // Development / sandbox Google Sign-In simulator
+    } else if (env.allowDemoGoogleAuth && fallbackEmail) {
+      // Simulator lokal khusus development opt-in (ALLOW_DEMO_GOOGLE_AUTH=true) — tidak pernah aktif di staging/produksi
+      isDemoFallback = true;
       googleEmail = fallbackEmail.trim().toLowerCase();
       googleName = sanitizeText(fallbackName || googleEmail.split('@')[0]);
       googleSub = `dev-google-${crypto.createHash('sha256').update(googleEmail).digest('hex').slice(0, 16)}`;
     } else {
-      return res.status(400).json({ error: 'Konfigurasi Google OAuth belum diaktifkan di server.' });
+      return res.status(403).json({
+        error: 'Login Google membutuhkan Google OAuth ID Token yang valid (mode simulasi dinonaktifkan).',
+      });
     }
 
     let userRes = await query(
@@ -264,6 +279,16 @@ router.post('/google', loginLimiter, async (req, res, next) => {
     );
 
     let user = userRes.rows[0];
+    if (isDemoFallback && user && isStaffRole(user.role)) {
+      await recordAuditLog({
+        userId: user.id,
+        action: 'auth.google_demo_staff_blocked',
+        details: { email: googleEmail, role: user.role },
+        req,
+      });
+      return res.status(403).json({ error: 'Login Google simulasi tidak diizinkan untuk akun tim/admin.' });
+    }
+
     if (!user) {
       const created = await query(
         `INSERT INTO users (name, email, google_id, role, persona, pdp_consent_at, referral_code)
@@ -278,11 +303,22 @@ router.post('/google', loginLimiter, async (req, res, next) => {
       return res.status(403).json({ error: 'Akun ini dinonaktifkan.' });
     }
 
-    const token = signAuthToken(user);
+    // Wajib 2FA TOTP juga pada jalur login Google untuk staf/admin!
+    if (isStaffRole(user.role) && user.totp_enabled) {
+      const challengeToken = signTwoFaChallengeToken(user);
+      return res.json({
+        requiresTwoFactor: true,
+        challengeToken,
+        message: 'Masukkan kode 6 digit dari aplikasi Authenticator Anda untuk menyelesaikan login Google.',
+      });
+    }
+
+    const requiresTwoFactorSetup = isStaffRole(user.role) && env.adminRequire2FA && !user.totp_enabled;
+    const token = signAuthToken(user, { twoFaVerified: !requiresTwoFactorSetup });
     const csrfToken = setAuthCookies(res, token);
     await recordAuditLog({ userId: user.id, action: 'auth.google_login', req });
 
-    res.json({ user, csrfToken });
+    res.json({ user, csrfToken, ...(requiresTwoFactorSetup ? { requiresTwoFactorSetup: true } : {}) });
   } catch (err) {
     next(err);
   }
@@ -398,13 +434,14 @@ router.patch('/profile', requireAuth, async (req, res, next) => {
   }
 });
 
-// POST /api/auth/2fa/setup — Admin/Staff 2FA TOTP Setup (NFR Keamanan)
-router.post('/2fa/setup', requireAuth, requireStaff, async (req, res, next) => {
+// POST /api/auth/2fa/setup — Admin/Staff 2FA TOTP Setup (diizinkan saat pending wajib 2FA)
+router.post('/2fa/setup', requireAuth, requireStaffAllowPending2FA, async (req, res, next) => {
   try {
+    const site = await getSiteSettings();
     const secret = generateTotpSecret();
     await query('UPDATE users SET totp_secret = $1 WHERE id = $2', [secret, req.user.id]);
     const otpAuthUri = buildOtpAuthUri({
-      issuer: env.appName,
+      issuer: site.brand_name,
       accountName: req.user.email,
       secret,
     });
@@ -418,8 +455,8 @@ router.post('/2fa/setup', requireAuth, requireStaff, async (req, res, next) => {
   }
 });
 
-// POST /api/auth/2fa/verify — Enable 2FA after confirming first code
-router.post('/2fa/verify', requireAuth, requireStaff, async (req, res, next) => {
+// POST /api/auth/2fa/verify — Enable 2FA after confirming first code & langsung perbarui token sesi
+router.post('/2fa/verify', requireAuth, requireStaffAllowPending2FA, async (req, res, next) => {
   try {
     const { code } = z.object({ code: z.string().length(6) }).parse(req.body);
     const resUser = await query('SELECT totp_secret FROM users WHERE id = $1', [req.user.id]);
@@ -431,6 +468,8 @@ router.post('/2fa/verify', requireAuth, requireStaff, async (req, res, next) => 
       return res.status(400).json({ error: 'Kode 6 digit tidak valid. Pastikan jam perangkat Anda sinkron.' });
     }
     await query('UPDATE users SET totp_enabled = TRUE, updated_at = NOW() WHERE id = $1', [req.user.id]);
+    const token = signAuthToken({ ...req.user, totp_enabled: true }, { twoFaVerified: true });
+    setAuthCookies(res, token);
     await recordAuditLog({ userId: req.user.id, action: 'auth.2fa_enabled', req });
     res.json({ message: 'Autentikasi dua langkah (2FA) berhasil diaktifkan.' });
   } catch (err) {
@@ -441,6 +480,11 @@ router.post('/2fa/verify', requireAuth, requireStaff, async (req, res, next) => 
 // POST /api/auth/2fa/disable
 router.post('/2fa/disable', requireAuth, requireStaff, async (req, res, next) => {
   try {
+    if (env.adminRequire2FA) {
+      return res.status(400).json({
+        error: '2FA tidak dapat dinonaktifkan karena kebijakan ADMIN_REQUIRE_2FA sedang aktif di server.',
+      });
+    }
     const { code } = z.object({ code: z.string().length(6) }).parse(req.body);
     const resUser = await query('SELECT totp_secret FROM users WHERE id = $1', [req.user.id]);
     if (!verifyTotpCode(resUser.rows[0]?.totp_secret, code)) {
@@ -553,8 +597,8 @@ router.post('/change-password', requireAuth, async (req, res, next) => {
   }
 });
 
-// GET /api/auth/admin/users — Kelola tim internal & daftar klien
-router.get('/admin/users', requireAuth, requireStaff, async (_req, res, next) => {
+// GET /api/auth/admin/users — Kelola tim internal & daftar klien (Khusus Owner & Admin)
+router.get('/admin/users', requireAuth, requireRoles('owner', 'admin'), async (_req, res, next) => {
   try {
     const result = await query(
       `SELECT id, name, email, phone, company_name, persona, role, totp_enabled, is_active, created_at
@@ -567,11 +611,8 @@ router.get('/admin/users', requireAuth, requireStaff, async (_req, res, next) =>
 });
 
 // POST /api/auth/admin/users — Owner/Admin menambah anggota tim internal atau akun klien
-router.post('/admin/users', requireAuth, requireStaff, async (req, res, next) => {
+router.post('/admin/users', requireAuth, requireRoles('owner', 'admin'), async (req, res, next) => {
   try {
-    if (!['owner', 'admin'].includes(req.user.role)) {
-      return res.status(403).json({ error: 'Hanya Owner atau Admin yang dapat menambah pengguna baru.' });
-    }
     const schema = z.object({
       name: z.string().min(2).max(150),
       email: z.string().email(),
@@ -609,12 +650,9 @@ router.post('/admin/users', requireAuth, requireStaff, async (req, res, next) =>
   }
 });
 
-// PATCH /api/auth/admin/users/:id/toggle — Aktifkan / nonaktifkan akun pengguna
-router.patch('/admin/users/:id/toggle', requireAuth, requireStaff, async (req, res, next) => {
+// PATCH /api/auth/admin/users/:id/toggle — Aktifkan / nonaktifkan akun pengguna (Khusus Owner & Admin)
+router.patch('/admin/users/:id/toggle', requireAuth, requireRoles('owner', 'admin'), async (req, res, next) => {
   try {
-    if (!['owner', 'admin'].includes(req.user.role)) {
-      return res.status(403).json({ error: 'Hanya Owner atau Admin yang dapat mengubah status akun.' });
-    }
     if (req.params.id === req.user.id) {
       return res.status(400).json({ error: 'Anda tidak dapat menonaktifkan akun sendiri.' });
     }
@@ -631,7 +669,7 @@ router.patch('/admin/users/:id/toggle', requireAuth, requireStaff, async (req, r
 });
 
 // GET /api/auth/staff-list (for PM / sales assignment dropdowns)
-router.get('/staff-list', requireAuth, requireStaff, async (_req, res, next) => {
+router.get('/staff-list', requireAuth, requireRoles('owner', 'admin', 'pm', 'sales'), async (_req, res, next) => {
   try {
     const result = await query(
       `SELECT id, name, email, role FROM users WHERE role != 'client' AND is_active = TRUE ORDER BY name ASC`

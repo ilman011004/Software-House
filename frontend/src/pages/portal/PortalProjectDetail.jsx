@@ -4,6 +4,7 @@ import { ArrowLeft, CheckCircle2, RotateCcw, Download, FileText, Upload, Star, C
 import { api } from '../../lib/api';
 import { formatDateID, formatIDR, INVOICE_TYPE_LABELS } from '../../lib/format';
 import { StatusBadge } from '../../components/ui/StatusBadge';
+import { PaymentScheduleCard } from '../../components/ui/PaymentScheduleCard';
 import { DocumentHead } from '../../components/seo/DocumentHead';
 
 /**
@@ -91,7 +92,7 @@ export function PortalProjectDetail() {
     return <div className="py-12 text-center text-sm text-slate-500">{error || 'Memuat detail proyek...'}</div>;
   }
 
-  const { project, milestones, files, contracts, invoices, testimonial } = data;
+  const { project, milestones, files, contracts, invoices, paymentPlan, testimonial } = data;
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8 space-y-6">
@@ -239,6 +240,16 @@ export function PortalProjectDetail() {
           ))}
         </div>
       </div>
+
+      {/* Jadwal Pembayaran Proyek & Info Kapan Bayar Selanjutnya */}
+      {paymentPlan && (
+        <PaymentScheduleCard
+          projectCode={project.project_code}
+          projectTitle="Jadwal Pembayaran & Kapan Harus Bayar Selanjutnya"
+          paymentPlan={paymentPlan}
+          compact
+        />
+      )}
 
       {/* Contracts + Files + Invoices Grid */}
       <div className="grid gap-6 lg:grid-cols-2">
