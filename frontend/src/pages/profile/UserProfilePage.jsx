@@ -304,13 +304,15 @@ export function UserProfilePage() {
                                   labelOverride={
                                     ord.status === 'baru'
                                       ? 'Menunggu Konfirmasi Tim'
-                                      : ord.status === 'dihubungi'
-                                      ? 'Sedang Diskusi Tim'
                                       : ord.status === 'penawaran'
                                       ? 'Penawaran Siap Ditinjau'
                                       : ord.status === 'menang'
                                       ? 'Masuk Pengerjaan'
-                                      : 'Dibatalkan'
+                                      : ord.status === 'selesai'
+                                      ? 'Pesanan Selesai'
+                                      : ord.status === 'kalah'
+                                      ? 'Dibatalkan'
+                                      : 'Pesanan'
                                   }
                                 />
                                 <span

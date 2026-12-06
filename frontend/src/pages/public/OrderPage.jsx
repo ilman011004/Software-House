@@ -76,7 +76,7 @@ export function OrderPage() {
     target_deadline: '',
     payment_preference: 'dp',
     referral_code_used: '',
-    pdp_consent: true,
+    pdp_consent: false,
   });
 
   useEffect(() => {
@@ -187,7 +187,7 @@ export function OrderPage() {
     }
   };
 
-  // Halaman Konfirmasi Setelah Isi Biodata & Kirim Pesanan (1 pintu pembayaran lewat Penawaran — anti bayar dobel!)
+  // Halaman konfirmasi setelah biodata dan pesanan berhasil dikirim.
   if (submittedData) {
     return (
       <section className="mx-auto max-w-2xl px-4 py-14 sm:px-6">
@@ -201,13 +201,13 @@ export function OrderPage() {
           <p className="mt-3 font-mono text-xs font-bold text-brand-700">KODE PESANAN: {submittedData.lead.lead_code}</p>
           <h1 className="mt-2 text-2xl font-extrabold text-slate-900">Biodata &amp; Pesanan Berhasil Dikirim!</h1>
           <p className="mt-2 text-sm leading-relaxed text-slate-600">
-            Terima kasih, <strong>{submittedData.lead.name}</strong> ({submittedData.lead.company_name}). Data usaha &amp; kebutuhan Anda sudah masuk ke tim kami. Anda <strong>belum perlu membayar apa pun sekarang</strong> — pembayaran hanya dilakukan satu kali setelah tim kami mengirim penawaran resmi dan Anda menyetujuinya di halaman Profil.
+            Terima kasih, <strong>{submittedData.lead.name}</strong> ({submittedData.lead.company_name || 'usaha Anda'}). Data usaha &amp; kebutuhan Anda sudah masuk ke tim kami. Anda <strong>belum perlu membayar sekarang</strong>. Tim akan mengonfirmasi lingkup dan nilai final; penawaran resmi bersifat opsional. Setelah pesanan disetujui, proyek masuk ke tahap pengerjaan.
           </p>
 
           <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-5 text-left text-xs space-y-2">
             <div className="flex justify-between">
               <span className="text-slate-500">Nama PT / Usaha</span>
-              <span className="font-bold text-slate-900">{submittedData.lead.company_name}</span>
+              <span className="font-bold text-slate-900">{submittedData.lead.company_name || '-'}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-500">Pesanan</span>
@@ -237,7 +237,7 @@ export function OrderPage() {
                 <CalendarClock className="h-4 w-4 text-brand-700" /> Perkiraan Jadwal Pembayaran Bertahap (DP):
               </p>
               <ul className="mt-2 list-disc space-y-1 pl-5">
-                <li><strong>Tahap 1 (DP 40%):</strong> Dibayar di awal setelah Anda menyetujui penawaran resmi agar pengerjaan dimulai.</li>
+                <li><strong>Tahap 1 (DP 40%):</strong> Dibayar sesuai jadwal setelah nilai final pesanan disepakati dan disetujui.</li>
                 <li><strong>Tahap 2 (Termin 40%):</strong> Dibayar setelah tahap pengerjaan fitur inti selesai &amp; Anda setujui.</li>
                 <li><strong>Tahap 3 (Pelunasan 20%):</strong> Dibayar saat tahap review akhir sebelum Go-Live &amp; serah terima penuh.</li>
               </ul>
@@ -275,7 +275,7 @@ export function OrderPage() {
             {selectedPkg ? `Form Pemesanan: ${selectedPkg.name}` : 'Form Pemesanan Website & Aplikasi'}
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-slate-600">
-            Isi biodata usaha/PT dan kebutuhan Anda terlebih dahulu. <strong className="text-brand-800">Tidak langsung bayar</strong> — setelah data terkirim, Anda dapat memantau penawaran, konfirmasi tim, dan pembayaran di halaman <strong className="text-[#1F1610]">Profil Anda</strong>.
+            Isi biodata usaha/PT dan kebutuhan Anda terlebih dahulu. <strong className="text-brand-800">Tidak langsung bayar</strong> — setelah data terkirim, Anda dapat memantau status pesanan, proyek, dan tagihan di halaman <strong className="text-[#1F1610]">Profil Anda</strong>.
           </p>
         </div>
       </section>
@@ -291,7 +291,7 @@ export function OrderPage() {
             <div className="flex items-center gap-3 text-xs text-brand-950">
               <UserCheck className="h-5 w-5 shrink-0 text-brand-700" />
               <span>
-                Memesan sebagai <strong>{user.name}</strong> ({user.email}) — penawaran resmi &amp; progres pengerjaan akan otomatis masuk ke <strong>Profil Anda</strong>.
+                Memesan sebagai <strong>{user.name}</strong> ({user.email}) — status pesanan dan progres proyek akan tampil di <strong>Profil Anda</strong>.
               </span>
             </div>
             <Link to="/profil" className="shrink-0 text-xs font-bold text-brand-700 hover:underline">
@@ -315,8 +315,8 @@ export function OrderPage() {
                   <input required className="input-field" placeholder="Nama lengkap Anda" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
                 </div>
                 <div>
-                  <label className="label-field">Nama PT / CV / Nama Usaha *</label>
-                  <input required className="input-field" placeholder="Contoh: PT Maju Bersama / Kopi Nusantara" value={form.company_name} onChange={(e) => setForm((f) => ({ ...f, company_name: e.target.value }))} />
+                  <label className="label-field">Nama Usaha (Opsional)</label>
+                  <input className="input-field" placeholder="Contoh: Kopi Nusantara" value={form.company_name} onChange={(e) => setForm((f) => ({ ...f, company_name: e.target.value }))} />
                 </div>
                 <div>
                   <label className="label-field">Nomor WhatsApp Aktif *</label>
@@ -334,18 +334,23 @@ export function OrderPage() {
                     <option value="enterprise">Perusahaan (PT/CV) / Instansi</option>
                   </select>
                 </div>
-                <div>
-                  <label className="label-field">Bidang Usaha</label>
-                  <input className="input-field" placeholder="Contoh: Kuliner, Konstruksi, Klinik, Logistik" value={form.business_field} onChange={(e) => setForm((f) => ({ ...f, business_field: e.target.value }))} />
-                </div>
-                <div>
-                  <label className="label-field">Kota / Lokasi Usaha</label>
-                  <input className="input-field" placeholder="Contoh: Jakarta Selatan / Bandung" value={form.city} onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))} />
-                </div>
-                <div>
-                  <label className="label-field">Nama Domain Diinginkan (Opsional)</label>
-                  <input className="input-field" placeholder="Contoh: majubersama.co.id" value={form.desired_domain} onChange={(e) => setForm((f) => ({ ...f, desired_domain: e.target.value }))} />
-                </div>
+                <details className="sm:col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                  <summary className="cursor-pointer text-sm font-semibold text-slate-700">Tambah informasi usaha (opsional)</summary>
+                  <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className="label-field">Bidang Usaha</label>
+                      <input className="input-field" placeholder="Contoh: Kuliner atau Klinik" value={form.business_field} onChange={(e) => setForm((f) => ({ ...f, business_field: e.target.value }))} />
+                    </div>
+                    <div>
+                      <label className="label-field">Kota / Lokasi Usaha</label>
+                      <input className="input-field" placeholder="Contoh: Bandung" value={form.city} onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))} />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="label-field">Domain yang Diinginkan</label>
+                      <input className="input-field" placeholder="Contoh: usahasaya.co.id" value={form.desired_domain} onChange={(e) => setForm((f) => ({ ...f, desired_domain: e.target.value }))} />
+                    </div>
+                  </div>
+                </details>
               </div>
             </div>
 
@@ -400,9 +405,9 @@ export function OrderPage() {
                 </div>
 
                 {!selectedPkg && (
-                  <div>
-                    <p className="label-field">Fitur Tambahan (Opsional)</p>
-                    <div className="grid gap-2 sm:grid-cols-2">
+                  <details className="rounded-xl border border-slate-200 p-4">
+                    <summary className="cursor-pointer text-sm font-semibold text-slate-700">Pilih fitur tambahan (opsional)</summary>
+                    <div className="mt-4 grid gap-2 sm:grid-cols-2">
                       {featureOptions.map((feat) => {
                         const checked = form.features_selected.includes(feat.key);
                         return (
@@ -426,28 +431,30 @@ export function OrderPage() {
                         );
                       })}
                     </div>
-                  </div>
+                  </details>
                 )}
 
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className="label-field">Target Waktu Selesai (Opsional)</label>
-                    <input className="input-field" placeholder="Contoh: 2 minggu / bulan depan" value={form.target_deadline} onChange={(e) => setForm((f) => ({ ...f, target_deadline: e.target.value }))} />
+                <details className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                  <summary className="cursor-pointer text-sm font-semibold text-slate-700">Informasi tambahan (opsional)</summary>
+                  <div className="mt-4 space-y-4">
+                    <div>
+                      <label className="label-field">Target Waktu Selesai</label>
+                      <input className="input-field" placeholder="Contoh: bulan depan" value={form.target_deadline} onChange={(e) => setForm((f) => ({ ...f, target_deadline: e.target.value }))} />
+                    </div>
+                    <div>
+                      <label className="label-field">Kode Referral</label>
+                      <input className="input-field" placeholder="Jika ada" value={form.referral_code_used} onChange={(e) => setForm((f) => ({ ...f, referral_code_used: e.target.value }))} />
+                    </div>
+                    <div>
+                      <label className="label-field">Lampiran Logo / Dokumen (maks. 15 MB)</label>
+                      <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-white px-4 py-3 text-xs text-slate-600 hover:bg-slate-100">
+                        <Upload className="h-4 w-4 text-brand-700" />
+                        <span className="truncate">{file ? file.name : 'Pilih file PDF, gambar, DOCX, atau ZIP...'}</span>
+                        <input type="file" className="hidden" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+                      </label>
+                    </div>
                   </div>
-                  <div>
-                    <label className="label-field">Kode Referral (Opsional)</label>
-                    <input className="input-field" placeholder="Jika direkomendasikan rekan" value={form.referral_code_used} onChange={(e) => setForm((f) => ({ ...f, referral_code_used: e.target.value }))} />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="label-field">Lampiran Logo / Company Profile / Dokumen (Opsional, maks 15 MB)</label>
-                  <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-xs text-slate-600 hover:bg-slate-100">
-                    <Upload className="h-4 w-4 text-brand-700" />
-                    <span className="truncate">{file ? file.name : 'Pilih file PDF, gambar, DOCX, atau ZIP...'}</span>
-                    <input type="file" className="hidden" onChange={(e) => setFile(e.target.files?.[0] || null)} />
-                  </label>
-                </div>
+                </details>
 
                 {/* Pilihan Skema Pembayaran (DP Dulu vs Langsung Lunas 100%) */}
                 <div className="border-t border-slate-100 pt-5">
@@ -456,7 +463,7 @@ export function OrderPage() {
                     <h3 className="text-sm font-extrabold text-slate-900">3. Pilihan Cara Pembayaran</h3>
                   </div>
                   <p className="mt-1 text-xs text-slate-500">
-                    Pilih skema yang paling nyaman untuk Anda (pembayaran baru dilakukan setelah penawaran resmi disetujui).
+                    Pilih skema pembayaran yang Anda inginkan. Nilai akhir dan jadwal pembayaran dikonfirmasi sebelum pesanan disetujui; penawaran resmi tidak wajib.
                   </p>
 
                   {(() => {
@@ -488,7 +495,7 @@ export function OrderPage() {
                               </p>
                             )}
                             <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
-                              Bayar DP di awal agar pengerjaan dimulai, sisanya dibayar bertahap sesuai progres milestone.
+                              Pengerjaan dimulai saat pesanan disetujui. DP dan sisa pembayaran mengikuti jadwal yang disepakati.
                             </p>
                           </button>
 
@@ -526,7 +533,7 @@ export function OrderPage() {
                             </p>
                             <ol className="mt-2 space-y-1.5 pl-4 list-decimal">
                               <li>
-                                <strong>Tahap 1 — DP 40% {basePrice > 0 ? `(${formatIDR(estDp)})` : ''}:</strong> Dibayar di awal (maks. 7 hari setelah penawaran disetujui) agar proyek langsung dimulai.
+                                <strong>Tahap 1 — DP 40% {basePrice > 0 ? `(${formatIDR(estDp)})` : ''}:</strong> Dibayar sesuai jadwal setelah nilai final pesanan disepakati dan disetujui.
                               </li>
                               <li>
                                 <strong>Tahap 2 — Termin 40% {basePrice > 0 ? `(${formatIDR(estTermin)})` : ''}:</strong> Dibayar setelah fitur inti / desain &amp; pengembangan utama selesai dan Anda setujui.
@@ -536,7 +543,7 @@ export function OrderPage() {
                               </li>
                             </ol>
                             <p className="mt-2 text-[11px] text-slate-500">
-                              Tanggal pasti tiap tahap akan langsung muncul di Penawaran Resmi dan di tab <strong>Penawaran &amp; Tagihan</strong> akun Anda.
+                              Nilai di atas masih perkiraan. Jadwal dan nilai tagihan final akan dikonfirmasi tim dan muncul di Portal Klien.
                             </p>
                           </div>
                         )}
@@ -554,7 +561,7 @@ export function OrderPage() {
                   className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-700"
                 />
                 <span>
-                  Saya menyetujui penyimpanan data perusahaan &amp; kontak untuk keperluan penawaran sesuai{' '}
+                  Saya menyetujui penyimpanan data perusahaan &amp; kontak untuk memproses pesanan sesuai{' '}
                   <Link to="/legal/privasi" className="font-semibold text-brand-700 underline">Kebijakan Privasi (UU PDP No. 27/2022)</Link>.
                 </span>
               </label>
@@ -566,7 +573,7 @@ export function OrderPage() {
                 Kirim Biodata &amp; Ajukan Pesanan
               </button>
               <p className="mt-2 text-center text-xs text-slate-500">
-                Gratis pengajuan — pembayaran dilakukan belakangan setelah konfirmasi atau penawaran disetujui.
+                Gratis pengajuan — nilai final disepakati sebelum pesanan disetujui. Penawaran resmi bersifat opsional.
               </p>
             </div>
           </form>
@@ -623,7 +630,7 @@ export function OrderPage() {
               </p>
               <ol className="list-decimal pl-4 space-y-1">
                 <li>Anda isi biodata usaha/PT &amp; kebutuhan di halaman ini.</li>
-                <li>Tim kami konfirmasi lewat WhatsApp &amp; kirim penawaran resmi.</li>
+                <li>Tim mengonfirmasi lingkup kerja dan nilai final; penawaran resmi dapat dibuat jika diperlukan.</li>
                 <li>Pembayaran Midtrans &amp; pantau progres semua ada di halaman <strong>Profil Anda</strong>.</li>
               </ol>
             </div>

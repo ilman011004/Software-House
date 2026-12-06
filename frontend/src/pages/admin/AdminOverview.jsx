@@ -94,10 +94,10 @@ export function AdminOverview() {
           <div className="mt-5 space-y-3">
             {[
               { key: 'baru', label: 'Pesanan Baru', color: 'bg-blue-600' },
-              { key: 'dihubungi', label: 'Sedang Diskusi', color: 'bg-amber-500' },
               { key: 'penawaran', label: 'Penawaran Dikirim', color: 'bg-indigo-600' },
               { key: 'menang', label: 'Deal / Disetujui', color: 'bg-emerald-600' },
               { key: 'kalah', label: 'Dibatalkan', color: 'bg-slate-400' },
+              { key: 'selesai', label: 'Pesanan Selesai', color: 'bg-emerald-800' },
             ].map((stage) => {
               const count = report.leadFunnel[stage.key] || 0;
               const pct = report.totalLeads > 0 ? Math.round((count / report.totalLeads) * 100) : 0;

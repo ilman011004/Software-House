@@ -17,6 +17,40 @@ import { processMidtransWebhook } from './webhookService.js';
 const router = Router();
 const BILLING_ROLES = ['owner', 'admin', 'sales'];
 const BILLING_ADMIN_ONLY = ['owner', 'admin'];
+const CORE_INVOICE_TYPES = ['dp', 'paket', 'termin', 'pelunasan'];
+
+async function validateProjectInvoice(client, projectId, amount, invoiceType, excludeInvoiceId = null) {
+  const projectRes = await client.query('SELECT id, total_value, status FROM projects WHERE id = $1 FOR UPDATE', [projectId]);
+  const project = projectRes.rows[0];
+  if (!project) {
+    const err = new Error('Proyek tidak ditemukan.');
+    err.statusCode = 404;
+    throw err;
+  }
+  if (project.status === 'dibatalkan') {
+    const err = new Error('Tagihan tidak dapat diterbitkan untuk proyek yang sudah dibatalkan.');
+    err.statusCode = 409;
+    throw err;
+  }
+  if (!CORE_INVOICE_TYPES.includes(invoiceType)) return project;
+
+  const reservedRes = await client.query(
+    `SELECT COALESCE(SUM(amount), 0)::bigint AS reserved_amount
+     FROM invoices
+     WHERE project_id = $1
+       AND invoice_type IN ('dp','paket','termin','pelunasan')
+       AND status IN ('belum_dibayar','menunggu_pembayaran','lunas')
+       AND ($2::uuid IS NULL OR id <> $2)`,
+    [projectId, excludeInvoiceId]
+  );
+  const reservedAmount = Number(reservedRes.rows[0].reserved_amount || 0);
+  if (reservedAmount + Number(amount) > Number(project.total_value)) {
+    const err = new Error('Total tagihan inti akan melebihi nilai kontrak yang disetujui. Periksa invoice yang sudah terbit dan nilai penawaran.');
+    err.statusCode = 409;
+    throw err;
+  }
+  return project;
+}
 
 // GET /api/billing/config — Public client key & mode for Midtrans Snap UI
 router.get('/config', (_req, res) => {
@@ -178,25 +212,28 @@ router.post('/admin/invoices', requireAuth, requireRoles(...BILLING_ROLES), asyn
     });
     const d = schema.parse(req.body);
 
-    const projRes = await query(
-      `SELECT p.*, u.id AS client_id, u.name AS client_name, u.email AS client_email, u.phone AS client_phone
-       FROM projects p JOIN users u ON u.id = p.client_id WHERE p.id = $1`,
-      [d.project_id]
-    );
-    const proj = projRes.rows[0];
-    if (!proj) return res.status(404).json({ error: 'Proyek tidak ditemukan.' });
-
     const invoiceNumber = generateCode('INV');
     const orderId = `KRSA-${d.invoice_type.toUpperCase()}-${Date.now()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
     const dueDate = new Date(Date.now() + d.due_days * 86400000);
 
-    const inserted = await query(
-      `INSERT INTO invoices (invoice_number, order_id, project_id, client_id, invoice_type, description, amount, status, due_date, expires_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,'belum_dibayar',$8,$8) RETURNING *`,
-      [invoiceNumber, orderId, proj.id, proj.client_id, d.invoice_type, sanitizeText(d.description), d.amount, dueDate]
-    );
-
-    const invoice = inserted.rows[0];
+    const created = await withTransaction(async (client) => {
+      const projRes = await client.query(
+        `SELECT p.*, u.id AS client_id, u.name AS client_name, u.email AS client_email, u.phone AS client_phone
+         FROM projects p JOIN users u ON u.id = p.client_id WHERE p.id = $1`,
+        [d.project_id]
+      );
+      const proj = projRes.rows[0];
+      if (!proj) return { missing: true };
+      await validateProjectInvoice(client, proj.id, d.amount, d.invoice_type);
+      const inserted = await client.query(
+        `INSERT INTO invoices (invoice_number, order_id, project_id, client_id, invoice_type, description, amount, status, due_date, expires_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,'belum_dibayar',$8,$8) RETURNING *`,
+        [invoiceNumber, orderId, proj.id, proj.client_id, d.invoice_type, sanitizeText(d.description), d.amount, dueDate]
+      );
+      return { invoice: inserted.rows[0], project: proj };
+    });
+    if (created.missing) return res.status(404).json({ error: 'Proyek tidak ditemukan.' });
+    const { invoice, project: proj } = created;
     await notifyUser({
       user: { id: proj.client_id, email: proj.client_email, phone: proj.client_phone },
       subject: `Invoice Baru ${invoice.invoice_number} — ${formatIDR(invoice.amount)}`,
@@ -268,40 +305,80 @@ router.post('/invoices/:id/pay', requireAuth, async (req, res, next) => {
 // POST /api/billing/admin/invoices/:id/reissue — Admin/Sales re-issues an expired/failed invoice (F-12 Criteria #4)
 router.post('/admin/invoices/:id/reissue', requireAuth, requireRoles(...BILLING_ROLES), async (req, res, next) => {
   try {
-    const dueDays = Number(req.body?.due_days || 7);
-    const oldRes = await query(
-      `SELECT i.*, u.name AS client_name, u.email AS client_email, u.phone AS client_phone
-       FROM invoices i JOIN users u ON u.id = i.client_id WHERE i.id = $1`,
-      [req.params.id]
-    );
-    const oldInv = oldRes.rows[0];
-    if (!oldInv) return res.status(404).json({ error: 'Invoice tidak ditemukan.' });
-    if (oldInv.status === 'lunas') {
-      return res.status(400).json({ error: 'Invoice yang sudah lunas tidak dapat diterbitkan ulang.' });
-    }
-
+    const { due_days: dueDays } = z.object({ due_days: z.coerce.number().int().min(1).max(60).optional().default(7) }).parse(req.body || {});
     const newInvoiceNumber = generateCode('INV');
     const newOrderId = `KRSA-RE-${Date.now()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
     const newDueDate = new Date(Date.now() + dueDays * 86400000);
 
-    const created = await query(
-      `INSERT INTO invoices (
-        invoice_number, order_id, project_id, package_id, client_id, invoice_type,
-        description, amount, status, due_date, expires_at, reissued_from_id
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'belum_dibayar',$9,$9,$10) RETURNING *`,
-      [
-        newInvoiceNumber,
-        newOrderId,
-        oldInv.project_id,
-        oldInv.package_id,
-        oldInv.client_id,
-        oldInv.invoice_type,
-        oldInv.description,
-        oldInv.amount,
-        newDueDate,
-        oldInv.id,
-      ]
-    );
+    const created = await withTransaction(async (client) => {
+      const previewRes = await client.query('SELECT * FROM invoices WHERE id = $1', [req.params.id]);
+      const previewInvoice = previewRes.rows[0];
+      if (!previewInvoice) return { missing: true };
+      if (previewInvoice.status === 'lunas') {
+        const err = new Error('Invoice yang sudah lunas tidak dapat diterbitkan ulang.');
+        err.statusCode = 400;
+        throw err;
+      }
+      if (!['kedaluwarsa', 'gagal', 'dibatalkan'].includes(previewInvoice.status)) {
+        const err = new Error('Hanya invoice kedaluwarsa, gagal, atau dibatalkan yang dapat diterbitkan ulang.');
+        err.statusCode = 409;
+        throw err;
+      }
+      if (previewInvoice.project_id) {
+        await validateProjectInvoice(
+          client,
+          previewInvoice.project_id,
+          previewInvoice.amount,
+          previewInvoice.invoice_type,
+          previewInvoice.id
+        );
+      }
+
+      const oldRes = await client.query(
+        `SELECT i.*, u.name AS client_name, u.email AS client_email, u.phone AS client_phone
+         FROM invoices i JOIN users u ON u.id = i.client_id
+         WHERE i.id = $1 FOR UPDATE OF i`,
+        [req.params.id]
+      );
+      const oldInv = oldRes.rows[0];
+      if (!oldInv) return { missing: true };
+      if (oldInv.project_id !== previewInvoice.project_id) {
+        const err = new Error('Relasi invoice berubah saat diterbitkan ulang. Muat ulang data sebelum mencoba kembali.');
+        err.statusCode = 409;
+        throw err;
+      }
+      if (oldInv.status === 'lunas') {
+        const err = new Error('Invoice yang sudah lunas tidak dapat diterbitkan ulang.');
+        err.statusCode = 400;
+        throw err;
+      }
+      if (!['kedaluwarsa', 'gagal', 'dibatalkan'].includes(oldInv.status)) {
+        const err = new Error('Hanya invoice kedaluwarsa, gagal, atau dibatalkan yang dapat diterbitkan ulang.');
+        err.statusCode = 409;
+        throw err;
+      }
+      const inserted = await client.query(
+        `INSERT INTO invoices (
+          invoice_number, order_id, project_id, package_id, client_id, invoice_type,
+          description, amount, status, due_date, expires_at, reissued_from_id
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'belum_dibayar',$9,$9,$10) RETURNING *`,
+        [
+          newInvoiceNumber,
+          newOrderId,
+          oldInv.project_id,
+          oldInv.package_id,
+          oldInv.client_id,
+          oldInv.invoice_type,
+          oldInv.description,
+          oldInv.amount,
+          newDueDate,
+          oldInv.id,
+        ]
+      );
+      return { invoice: inserted.rows[0], oldInvoice: oldInv };
+    });
+    if (created.missing) return res.status(404).json({ error: 'Invoice tidak ditemukan.' });
+    const { invoice: reissuedInvoice, oldInvoice: oldInv } = created;
 
     await notifyUser({
       user: { id: oldInv.client_id, email: oldInv.client_email, phone: oldInv.client_phone },
@@ -314,12 +391,12 @@ router.post('/admin/invoices/:id/reissue', requireAuth, requireRoles(...BILLING_
       userId: req.user.id,
       action: 'billing.invoice_reissued',
       entityType: 'invoice',
-      entityId: created.rows[0].id,
+      entityId: reissuedInvoice.id,
       req,
       details: { previousInvoiceId: oldInv.id },
     });
 
-    res.status(201).json({ message: 'Invoice baru berhasil diterbitkan ulang.', invoice: created.rows[0] });
+    res.status(201).json({ message: 'Invoice baru berhasil diterbitkan ulang.', invoice: reissuedInvoice });
   } catch (err) {
     next(err);
   }

@@ -31,11 +31,11 @@ const DOCS = {
     sections: [
       {
         h: '1. Mekanisme Pemesanan',
-        p: 'Paket siap beli (Landing Page & Website Company Profile) dibayar penuh di muka via Midtrans. Proyek custom menggunakan dokumen penawaran resmi, kontrak PDF otomatis, dan pembayaran bertahap DP 40% – Termin 40% – Pelunasan 20%.',
+        p: 'Pesanan dimulai dari brief. Sebelum disetujui, klien dan tim menyepakati lingkup, nilai final, dan jadwal pembayaran. Penawaran resmi bersifat opsional dan dapat dibuat bila diperlukan. Tagihan diterbitkan melalui Portal Klien.',
       },
       {
         h: '2. Awal Pengerjaan & Milestone',
-        p: 'Jadwal pengerjaan dimulai secara resmi setelah pembayaran DP terverifikasi lunas oleh Midtrans. Setiap milestone harus ditinjau dan disetujui klien melalui Portal Klien sebelum lanjut ke tahap berikutnya.',
+        p: 'Pengerjaan dimulai setelah pesanan disetujui dan tahap pertama dibuat di Portal Klien. Pembayaran DP atau pembayaran penuh tetap wajib dilakukan sesuai nilai dan jadwal yang disepakati. Setiap milestone harus ditinjau dan disetujui klien melalui Portal Klien sebelum lanjut ke tahap berikutnya.',
       },
       {
         h: '3. Kepemilikan Kode Sumber (HKI)',

@@ -60,7 +60,7 @@ export async function generateContractPdf({
     doc.fontSize(11).fillColor('#0F172A').text('PASAL 1 — LINGKUP PEKERJAAN');
     doc.fontSize(10).fillColor('#334155').text(`Judul Proyek: ${proposal.title}`);
     doc.text(`Referensi Penawaran: ${proposal.proposal_number}`);
-    doc.text(`Estimasi Durasi: ${proposal.duration_days} hari kalender sejak pembayaran DP terverifikasi.`);
+    doc.text(`Estimasi Durasi: ${proposal.duration_days} hari kalender sejak pesanan disetujui.`);
     doc.moveDown(0.4);
     doc.text(`Ringkasan Lingkup: ${proposal.scope_summary}`);
     doc.moveDown(0.4);
@@ -88,9 +88,9 @@ export async function generateContractPdf({
     doc.fontSize(10).fillColor('#334155');
     doc.text(`Total Nilai Proyek: ${formatIDR(proposal.total_price)} (belum termasuk PPN/biaya Midtrans bila berlaku).`);
     if (Number(proposal.dp_percentage) >= 100) {
-      doc.text(`• Pembayaran Penuh (Lunas 100%): ${formatIDR(proposal.total_price)} (dibayar di awal sebelum pengerjaan dimulai — tanpa tagihan lanjutan).`);
+      doc.text(`• Pembayaran Penuh (Lunas 100%): ${formatIDR(proposal.total_price)} (ditagihkan di awal sesuai tenggat — tanpa tagihan lanjutan). Pengerjaan dimulai setelah pesanan disetujui.`);
     } else {
-      doc.text(`• Tahap 1 — Uang Muka (DP ${proposal.dp_percentage}%): ${formatIDR(dpAmount)} (pengerjaan dimulai setelah DP lunas)`);
+      doc.text(`• Tahap 1 — Uang Muka (DP ${proposal.dp_percentage}%): ${formatIDR(dpAmount)} (dibayar sesuai tenggat; pengerjaan dimulai setelah pesanan disetujui)`);
       if (Number(proposal.termin_percentage) > 0) {
         doc.text(`• Tahap 2 — Termin (${proposal.termin_percentage}%): ${formatIDR(terminAmount)} (saat milestone pengembangan inti disetujui klien)`);
       }

@@ -60,6 +60,9 @@ export const env = {
         ? 'https://app.midtrans.com/snap/v1/transactions'
         : 'https://app.sandbox.midtrans.com/snap/v1/transactions';
     },
+    get apiBaseUrl() {
+      return this.isProduction ? 'https://api.midtrans.com' : 'https://api.sandbox.midtrans.com';
+    },
     get snapJsUrl() {
       return this.isProduction
         ? 'https://app.midtrans.com/snap/snap.js'

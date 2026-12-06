@@ -134,6 +134,65 @@ export async function createSnapTransaction({
   };
 }
 
+export async function cancelMidtransTransaction(orderId) {
+  if (env.midtrans.isSimulationMode) {
+    return { cancelled: true, mode: 'simulation' };
+  }
+  if (!env.midtrans.serverKey) {
+    const err = new Error('MIDTRANS_SERVER_KEY tidak tersedia untuk membatalkan transaksi.');
+    err.statusCode = 503;
+    throw err;
+  }
+
+  const response = await fetch(`${env.midtrans.apiBaseUrl}/v2/${encodeURIComponent(orderId)}/cancel`, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Basic ${Buffer.from(`${env.midtrans.serverKey}:`).toString('base64')}`,
+    },
+  });
+  const data = await response.json().catch(() => ({}));
+  if (
+    response.ok &&
+    (data.transaction_status === 'settlement' ||
+      (data.transaction_status === 'capture' && data.fraud_status !== 'challenge'))
+  ) {
+    const err = new Error('Transaksi sudah dibayar di Midtrans. Periksa kembali status invoice sebelum melanjutkan pembatalan.');
+    err.statusCode = 409;
+    throw err;
+  }
+  if (response.ok && !['cancel', 'expire', 'deny', 'failure'].includes(data.transaction_status)) {
+    const err = new Error('Status pembatalan transaksi Midtrans belum dapat dipastikan.');
+    err.statusCode = 502;
+    throw err;
+  }
+  if (!response.ok) {
+    const statusResponse = await fetch(`${env.midtrans.apiBaseUrl}/v2/${encodeURIComponent(orderId)}/status`, {
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Basic ${Buffer.from(`${env.midtrans.serverKey}:`).toString('base64')}`,
+      },
+    });
+    const transaction = await statusResponse.json().catch(() => ({}));
+    if (statusResponse.ok && ['cancel', 'expire', 'deny', 'failure'].includes(transaction.transaction_status)) {
+      return { cancelled: true, mode: env.midtrans.isProduction ? 'production' : 'sandbox', data: transaction };
+    }
+    if (
+      statusResponse.ok &&
+      (transaction.transaction_status === 'settlement' ||
+        (transaction.transaction_status === 'capture' && transaction.fraud_status !== 'challenge'))
+    ) {
+      const err = new Error('Transaksi sudah dibayar di Midtrans. Periksa kembali status invoice sebelum melanjutkan pembatalan.');
+      err.statusCode = 409;
+      throw err;
+    }
+    const err = new Error(data?.status_message || 'Midtrans menolak pembatalan transaksi. Periksa status invoice di dashboard Midtrans.');
+    err.statusCode = response.status >= 500 ? 502 : 409;
+    throw err;
+  }
+  return { cancelled: true, mode: env.midtrans.isProduction ? 'production' : 'sandbox', data };
+}
+
 /**
  * Mapping status transaksi Midtrans -> status invoice internal
  */

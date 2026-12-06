@@ -45,10 +45,11 @@ router.get('/admin/reports', requireAuth, requireRoles('owner', 'admin'), async 
         LIMIT 20
       `),
       query(`
-        SELECT status, COUNT(*)::int AS count,
+        SELECT CASE WHEN status = 'dihubungi' THEN 'baru' ELSE status END AS status,
+               COUNT(*)::int AS count,
                COALESCE(SUM(estimated_min_price), 0)::bigint AS est_min_total
         FROM leads
-        GROUP BY status
+        GROUP BY 1
       `),
       query(`
         SELECT status, COUNT(*)::int AS count, COALESCE(SUM(total_value), 0)::bigint AS value_total
@@ -65,7 +66,7 @@ router.get('/admin/reports', requireAuth, requireRoles('owner', 'admin'), async 
       `),
     ]);
 
-    const funnelMap = { baru: 0, dihubungi: 0, penawaran: 0, menang: 0, kalah: 0 };
+    const funnelMap = { baru: 0, penawaran: 0, menang: 0, kalah: 0, selesai: 0 };
     let totalLeads = 0;
     for (const row of leadFunnelRes.rows) {
       funnelMap[row.status] = row.count;

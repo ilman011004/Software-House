@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, CheckCircle2, Clock, Building2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, Clock, Building2, ExternalLink } from 'lucide-react';
 import { api } from '../../lib/api';
 import { CATEGORY_LABELS } from '../../lib/format';
 import { DocumentHead } from '../../components/seo/DocumentHead';
@@ -47,6 +47,11 @@ export function PortfolioDetailPage() {
 
         <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">{item.title}</h1>
         <p className="mt-3 text-lg text-slate-600">{item.summary}</p>
+        {item.live_url && (
+          <a href={item.live_url} target="_blank" rel="noopener noreferrer" className="btn-primary mt-5">
+            Kunjungi Website <ExternalLink className="h-4 w-4" />
+          </a>
+        )}
 
         {item.cover_image && (
           <div className="mt-8 overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">

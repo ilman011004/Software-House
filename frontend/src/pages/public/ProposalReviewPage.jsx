@@ -175,7 +175,7 @@ export function ProposalReviewPage() {
                   <p className="mt-1 tabular-nums text-3xl font-extrabold text-[#1F1610]">{formatIDR(proposal.total_price)}</p>
                 </div>
                 <p className="text-xs text-slate-600 max-w-xs">
-                  Pembayaran resmi via Midtrans. Pengerjaan dimulai segera setelah pembayaran awal terverifikasi.
+                  Pengerjaan dimulai setelah penawaran disetujui. Tagihan awal tetap harus dibayar sesuai tenggat melalui Midtrans.
                 </p>
               </div>
 
@@ -204,7 +204,7 @@ export function ProposalReviewPage() {
                         {formatIDR(dpFirstAmount)}
                       </p>
                       <p className="mt-1 text-[11px] text-slate-600">
-                        Bayar DP dulu untuk memulai proyek, sisanya menyusul sesuai progres milestone di bawah.
+                        Proyek dimulai setelah penawaran disetujui; DP dan pembayaran berikutnya tetap mengikuti jadwal milestone.
                       </p>
                     </button>
 

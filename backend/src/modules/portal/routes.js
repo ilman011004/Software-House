@@ -51,6 +51,10 @@ router.get('/summary', requireAuth, async (req, res, next) => {
     const unpaidTotal = invoices.rows
       .filter((i) => ['belum_dibayar', 'menunggu_pembayaran'].includes(i.status))
       .reduce((acc, i) => acc + Number(i.amount), 0);
+    const orders = leads.rows.map((lead) => ({
+      ...lead,
+      status: lead.status === 'dihubungi' ? 'baru' : lead.status,
+    }));
 
     res.json({
       stats: {
@@ -62,7 +66,7 @@ router.get('/summary', requireAuth, async (req, res, next) => {
         unpaidTotal,
         openTickets: tickets.rows.filter((t) => t.status !== 'selesai').length,
       },
-      orders: leads.rows,
+      orders,
       projects: projectsWithPaymentPlan,
       invoices: invoices.rows,
       recentInvoices: invoices.rows.slice(0, 5),
