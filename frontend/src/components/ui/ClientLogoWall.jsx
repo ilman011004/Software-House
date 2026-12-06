@@ -23,7 +23,7 @@ export function ClientLogoWall({ clients = [] }) {
           /* Fallback wordmark minimalis bila Admin belum mengunggah file gambar logo */
           <div
             title={c.name}
-            className="flex items-center gap-2.5 px-2 py-1 text-slate-700 opacity-80 transition duration-300 group-hover:opacity-100"
+            className="flex min-w-0 max-w-full items-center gap-2.5 px-2 py-1 text-slate-700 opacity-80 transition duration-300 group-hover:opacity-100"
           >
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-xs font-extrabold tracking-tight text-brand-700">
               {c.name
@@ -34,7 +34,7 @@ export function ClientLogoWall({ clients = [] }) {
                 .join('')
                 .toUpperCase() || c.name.slice(0, 2).toUpperCase()}
             </span>
-            <span className="max-w-[135px] truncate text-sm font-extrabold tracking-tight text-slate-800">
+            <span className="min-w-0 max-w-[135px] truncate text-sm font-extrabold tracking-tight text-slate-800">
               {c.name}
             </span>
           </div>
@@ -48,7 +48,7 @@ export function ClientLogoWall({ clients = [] }) {
             viewport={{ once: true, amount: 0.2 }}
             transition={{ duration: 0.45, delay: Math.min(idx * 0.04, 0.35), ease: EASE_PREMIUM }}
             whileHover={{ y: -3 }}
-            className="group flex h-16 w-full items-center justify-center"
+            className="group flex h-16 w-full min-w-0 items-center justify-center"
           >
             {c.website_url ? (
               <a
@@ -56,7 +56,7 @@ export function ClientLogoWall({ clients = [] }) {
                 target="_blank"
                 rel="noreferrer"
                 aria-label={c.name}
-                className="flex items-center justify-center"
+                className="flex min-w-0 max-w-full items-center justify-center"
               >
                 {inner}
               </a>

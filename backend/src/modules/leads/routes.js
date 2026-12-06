@@ -16,9 +16,175 @@ import { buildProposalPaymentSchedule } from '../../utils/paymentSchedule.js';
 import { calculatePaymentSplit, estimateProjectPricing, getAvailableFeatureAddons } from '../../utils/pricingEstimator.js';
 import { generateContractPdf } from '../../utils/pdfGenerator.js';
 import { notifyUser, sendEmail } from '../notifications/service.js';
+import { cancelMidtransTransaction } from '../../utils/midtrans.js';
+import {
+  ensureProjectForApprovedOrder,
+  ensureProjectForApprovedProposal,
+  startApprovedProject,
+} from '../projects/workflow.js';
 
 const router = Router();
 const SALES_PIPELINE_ROLES = ['owner', 'admin', 'sales', 'pm'];
+const PROJECT_MANAGEMENT_ROLES = ['owner', 'admin', 'pm'];
+
+function normalizeLeadStatus(status) {
+  return status === 'dihubungi' ? 'baru' : status;
+}
+
+async function ensureDealArtifacts(client, proposal, lead) {
+  const project = await ensureProjectForApprovedProposal(client, proposal, lead);
+  const clientRes = await client.query('SELECT * FROM users WHERE id = $1', [project.client_id]);
+  const clientUser = clientRes.rows[0];
+  if (!clientUser) {
+    const err = new Error('Akun klien tidak ditemukan untuk melengkapi data proyek.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const contractRes = await client.query('SELECT id, project_id FROM contracts WHERE proposal_id = $1 LIMIT 1', [proposal.id]);
+  if (contractRes.rows[0]) {
+    if (contractRes.rows[0].project_id && contractRes.rows[0].project_id !== project.id) {
+      const err = new Error('Kontrak penawaran ini sudah terhubung ke proyek lain. Periksa pemetaan data sebelum melanjutkan.');
+      err.statusCode = 409;
+      throw err;
+    }
+    await client.query(
+      'UPDATE contracts SET project_id = COALESCE(project_id, $1) WHERE id = $2',
+      [project.id, contractRes.rows[0].id]
+    );
+  } else {
+    const contractNumber = generateCode('KTR');
+    const pdfInfo = await generateContractPdf({
+      contractNumber,
+      proposal,
+      client: {
+        name: clientUser.name,
+        email: clientUser.email,
+        phone: clientUser.phone,
+        company_name: project.client_company || clientUser.company_name || proposal.client_company,
+      },
+      approvedAt: proposal.approved_at || new Date(),
+      approvedIp: proposal.approved_ip || '',
+    });
+    await client.query(
+      `INSERT INTO contracts (contract_number, proposal_id, project_id, client_id, pdf_path, signed_by_name, signed_at, signed_ip)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [
+        contractNumber,
+        proposal.id,
+        project.id,
+        project.client_id,
+        pdfInfo.relativePath,
+        clientUser.name,
+        proposal.approved_at || new Date(),
+        proposal.approved_ip || '',
+      ]
+    );
+  }
+
+  const invoiceRes = await client.query(
+    `SELECT id FROM invoices
+     WHERE project_id = $1 AND invoice_type IN ('dp','paket','termin','pelunasan')
+     LIMIT 1`,
+    [project.id]
+  );
+  if (!invoiceRes.rows[0]) {
+    const orphanRes = await client.query(
+      `SELECT id FROM invoices
+       WHERE client_id = $1 AND project_id IS NULL
+         AND invoice_type IN ('dp','paket','termin','pelunasan')
+         AND status NOT IN ('dibatalkan','gagal','kedaluwarsa')
+       LIMIT 1`,
+      [project.client_id]
+    );
+    if (orphanRes.rows[0]) {
+      const err = new Error('Ada tagihan lama tanpa relasi proyek untuk klien ini. Pemetaan tagihan perlu ditinjau sebelum membuat tagihan baru.');
+      err.statusCode = 409;
+      throw err;
+    }
+
+    const schedule = buildProposalPaymentSchedule({
+      totalPrice: proposal.total_price,
+      dpPercentage: proposal.dp_percentage,
+      terminPercentage: proposal.termin_percentage,
+      pelunasanPercentage: proposal.pelunasan_percentage,
+      milestonesPlan: proposal.milestones_plan,
+      durationDays: proposal.duration_days,
+    });
+    const firstStage = schedule.stages[0];
+    const invoiceNumber = generateCode('INV');
+    const orderId = `KRSA-${firstStage.invoiceType.toUpperCase()}-${Date.now()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+    const dueDate = new Date(Date.now() + 7 * 86400000);
+    await client.query(
+      `INSERT INTO invoices (invoice_number, order_id, project_id, client_id, invoice_type, description, amount, status, due_date, expires_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,'belum_dibayar',$8,$8)`,
+      [
+        invoiceNumber,
+        orderId,
+        project.id,
+        project.client_id,
+        firstStage.invoiceType,
+        `${firstStage.shortLabel} — ${proposal.title}`,
+        firstStage.amount,
+        dueDate,
+      ]
+    );
+  }
+  return project;
+}
+
+async function ensureApprovedOrderInvoice(client, project, lead) {
+  const existingRes = await client.query(
+    `SELECT * FROM invoices
+     WHERE project_id = $1 AND invoice_type IN ('dp','paket','termin','pelunasan')
+     ORDER BY created_at
+     LIMIT 1`,
+    [project.id]
+  );
+  if (existingRes.rows[0]) return existingRes.rows[0];
+
+  const orphanRes = await client.query(
+    `SELECT id FROM invoices
+     WHERE client_id = $1 AND project_id IS NULL
+       AND invoice_type IN ('dp','paket','termin','pelunasan')
+       AND status NOT IN ('dibatalkan','gagal','kedaluwarsa')
+     LIMIT 1`,
+    [project.client_id]
+  );
+  if (orphanRes.rows[0]) {
+    const err = new Error('Ada tagihan lama tanpa relasi proyek untuk klien ini. Pemetaan tagihan perlu ditinjau sebelum membuat tagihan baru.');
+    err.statusCode = 409;
+    throw err;
+  }
+
+  const isFullPayment = lead.payment_preference === 'lunas';
+  const schedule = buildProposalPaymentSchedule({
+    totalPrice: project.total_value,
+    dpPercentage: isFullPayment ? 100 : 40,
+    terminPercentage: isFullPayment ? 0 : 40,
+    pelunasanPercentage: isFullPayment ? 0 : 20,
+    durationDays: 30,
+  });
+  const firstStage = schedule.stages[0];
+  const invoiceNumber = generateCode('INV');
+  const orderId = `KRSA-${firstStage.invoiceType.toUpperCase()}-${Date.now()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+  const dueDate = new Date(Date.now() + 7 * 86400000);
+  const inserted = await client.query(
+    `INSERT INTO invoices (invoice_number, order_id, project_id, client_id, invoice_type, description, amount, status, due_date, expires_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,'belum_dibayar',$8,$8) RETURNING *`,
+    [
+      invoiceNumber,
+      orderId,
+      project.id,
+      project.client_id,
+      firstStage.invoiceType,
+      `${firstStage.shortLabel} — ${project.title}`,
+      firstStage.amount,
+      dueDate,
+    ]
+  );
+  return inserted.rows[0];
+}
 
 // =========================
 // BRIEF & ESTIMATOR (F-04, F-05)
@@ -184,7 +350,7 @@ router.get('/admin/leads', requireAuth, requireRoles(...SALES_PIPELINE_ROLES), a
     let where = '';
     if (status && status !== 'all') {
       params.push(status);
-      where = 'WHERE l.status = $1';
+      where = status === 'baru' ? "WHERE l.status IN ('baru','dihubungi')" : 'WHERE l.status = $1';
     }
     const result = await query(
       `SELECT l.*, u.name AS assigned_name
@@ -192,9 +358,9 @@ router.get('/admin/leads', requireAuth, requireRoles(...SALES_PIPELINE_ROLES), a
        LEFT JOIN users u ON u.id = l.assigned_to
        ${where}
        ORDER BY l.created_at DESC`,
-      params
+      status === 'baru' ? [] : params
     );
-    res.json({ leads: result.rows });
+    res.json({ leads: result.rows.map((lead) => ({ ...lead, status: normalizeLeadStatus(lead.status) })) });
   } catch (err) {
     next(err);
   }
@@ -203,14 +369,41 @@ router.get('/admin/leads', requireAuth, requireRoles(...SALES_PIPELINE_ROLES), a
 router.get('/admin/leads/:id', requireAuth, requireRoles(...SALES_PIPELINE_ROLES), async (req, res, next) => {
   try {
     const result = await query(
-      `SELECT l.*, u.name AS assigned_name
+      `SELECT l.*, u.name AS assigned_name,
+              linked_project.id AS project_id, linked_project.project_code,
+              linked_project.title AS linked_project_title,
+              linked_project.status AS project_status,
+              linked_project.total_value AS project_value,
+              (SELECT COUNT(DISTINCT existing_project.id)::int
+               FROM projects existing_project
+               LEFT JOIN proposals linked_proposal ON linked_proposal.id = existing_project.proposal_id
+               WHERE existing_project.lead_id = l.id OR linked_proposal.lead_id = l.id) AS linked_project_count,
+              COALESCE(linked_project.open_invoice_count, 0)::int AS open_invoice_count,
+              COALESCE(linked_project.paid_invoice_count, 0)::int AS paid_invoice_count,
+              (SELECT pkg.price FROM packages pkg WHERE pkg.slug = l.package_slug LIMIT 1) AS package_price,
+              (SELECT approved.total_price FROM proposals approved
+               WHERE approved.lead_id = l.id AND approved.status = 'disetujui'
+               ORDER BY approved.approved_at DESC NULLS LAST, approved.created_at DESC
+               LIMIT 1) AS approved_proposal_price
        FROM leads l
        LEFT JOIN users u ON u.id = l.assigned_to
+       LEFT JOIN LATERAL (
+         SELECT p.id, p.project_code, p.title, p.status, p.total_value,
+                COUNT(i.id) FILTER (WHERE i.status IN ('belum_dibayar','menunggu_pembayaran')) AS open_invoice_count,
+                COUNT(i.id) FILTER (WHERE i.status = 'lunas') AS paid_invoice_count
+         FROM projects p
+         LEFT JOIN proposals pr ON pr.id = p.proposal_id
+         LEFT JOIN invoices i ON i.project_id = p.id
+         WHERE p.lead_id = l.id OR pr.lead_id = l.id
+         GROUP BY p.id
+         ORDER BY CASE WHEN p.lead_id = l.id THEN 0 ELSE 1 END, p.created_at DESC
+         LIMIT 1
+       ) linked_project ON TRUE
        WHERE l.id = $1`,
       [req.params.id]
     );
     if (!result.rows[0]) return res.status(404).json({ error: 'Pesanan tidak ditemukan.' });
-    res.json({ lead: result.rows[0] });
+    res.json({ lead: { ...result.rows[0], status: normalizeLeadStatus(result.rows[0].status) } });
   } catch (err) {
     next(err);
   }
@@ -219,22 +412,298 @@ router.get('/admin/leads/:id', requireAuth, requireRoles(...SALES_PIPELINE_ROLES
 router.patch('/admin/leads/:id', requireAuth, requireRoles(...SALES_PIPELINE_ROLES), async (req, res, next) => {
   try {
     const schema = z.object({
-      status: z.enum(['baru', 'dihubungi', 'penawaran', 'menang', 'kalah']).optional(),
+      status: z.enum(['baru', 'penawaran', 'menang', 'kalah', 'selesai']).optional(),
+      agreed_price: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
       assigned_to: z.string().uuid().nullable().optional(),
       internal_notes: z.string().max(3000).optional(),
-    });
+    }).strict();
     const d = schema.parse(req.body);
-    const updated = await query(
-      `UPDATE leads
-       SET status = COALESCE($1, status),
-           assigned_to = COALESCE($2, assigned_to),
-           internal_notes = COALESCE($3, internal_notes),
-           updated_at = NOW()
-       WHERE id = $4 RETURNING *`,
-      [d.status || null, d.assigned_to !== undefined ? d.assigned_to : null, d.internal_notes !== undefined ? sanitizeText(d.internal_notes) : null, req.params.id]
+    if (d.agreed_price !== undefined && d.status !== 'menang') {
+      return res.status(400).json({ error: 'Nilai final hanya dapat dikirim saat pesanan disetujui.' });
+    }
+
+    const outcome = await withTransaction(async (client) => {
+      const currentRes = await client.query('SELECT * FROM leads WHERE id = $1 FOR UPDATE', [req.params.id]);
+      const current = currentRes.rows[0];
+      if (!current) return null;
+      let approvalNotification = null;
+
+      const linkedProjectsRes = await client.query(
+        `SELECT p.id, p.status, p.total_value, p.package_id
+         FROM projects p
+         LEFT JOIN proposals linked_proposal ON linked_proposal.id = p.proposal_id
+         WHERE p.lead_id = $1 OR linked_proposal.lead_id = $1
+         ORDER BY p.created_at DESC
+         LIMIT 2
+         FOR UPDATE OF p`,
+        [current.id]
+      );
+      if (linkedProjectsRes.rows.length > 1 && d.status !== undefined && d.status !== current.status) {
+        const err = new Error('Pesanan ini memiliki beberapa proyek terkait. Status tidak dapat diubah sampai relasi proyek ditinjau.');
+        err.statusCode = 409;
+        throw err;
+      }
+      const linkedProject = linkedProjectsRes.rows[0];
+      if (linkedProject && d.status !== undefined && d.status !== current.status) {
+        if (['dibatalkan', 'selesai'].includes(linkedProject.status)) {
+          const err = new Error('Status pesanan tidak dapat diubah karena proyek sudah selesai atau dibatalkan.');
+          err.statusCode = 409;
+          throw err;
+        }
+        if (d.status !== 'menang') {
+          const err = new Error('Pesanan yang sudah memiliki proyek aktif tidak dapat dikembalikan ke tahap sebelumnya. Gunakan aksi pembatalan untuk menghentikan proyek.');
+          err.statusCode = 409;
+          throw err;
+        }
+      }
+
+      if (d.status === 'selesai' && current.status !== 'selesai') {
+        const err = new Error('Status Pesanan Selesai ditentukan otomatis setelah seluruh tahap disetujui klien dan tagihan inti lunas.');
+        err.statusCode = 400;
+        throw err;
+      }
+
+      if (d.status === 'menang') {
+        const proposalRes = await client.query(
+          `SELECT * FROM proposals
+           WHERE lead_id = $1 AND status = 'disetujui'
+           ORDER BY approved_at DESC NULLS LAST, created_at DESC
+           LIMIT 2
+           FOR UPDATE`,
+          [current.id]
+        );
+        if (proposalRes.rows.length > 1) {
+          const err = new Error('Pesanan memiliki lebih dari satu penawaran disetujui. Pilih nilai kontrak yang benar sebelum membuat proyek.');
+          err.statusCode = 409;
+          throw err;
+        }
+
+        let project;
+        if (proposalRes.rows[0]) {
+          project = await ensureDealArtifacts(client, proposalRes.rows[0], current);
+        } else {
+          const packageRes = current.package_slug
+            ? await client.query('SELECT id, price, category FROM packages WHERE slug = $1 LIMIT 1', [current.package_slug])
+            : { rows: [] };
+          const selectedPackage = packageRes.rows[0] || null;
+          if (selectedPackage && d.agreed_price !== undefined && d.agreed_price !== Number(selectedPackage.price)) {
+            const err = new Error('Nilai proyek untuk paket tetap harus mengikuti harga paket yang tercatat.');
+            err.statusCode = 409;
+            throw err;
+          }
+          const agreedValue = linkedProject
+            ? Number(linkedProject.total_value)
+            : selectedPackage
+              ? Number(selectedPackage.price)
+              : d.agreed_price;
+          if (!Number.isSafeInteger(agreedValue) || agreedValue <= 0) {
+            const err = new Error('Masukkan nilai final yang disepakati sebelum menyetujui pesanan custom.');
+            err.statusCode = 400;
+            throw err;
+          }
+          project = await ensureProjectForApprovedOrder(client, current, {
+            totalValue: agreedValue,
+            packageId: linkedProject?.package_id || selectedPackage?.id || null,
+            category: selectedPackage?.category || current.service_category,
+          });
+          const invoice = await ensureApprovedOrderInvoice(client, project, current);
+          if (!linkedProject) {
+            approvalNotification = { project, invoice, lead: current };
+            await client.query(
+              `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, ip_address, user_agent, details)
+               VALUES ($1,'order.approved_project_started','lead',$2,$3,$4,$5::jsonb)`,
+              [
+                req.user.id,
+                current.id,
+                req.ip,
+                req.get('user-agent') || '',
+                JSON.stringify({ projectId: project.id, totalValue: Number(project.total_value), invoiceId: invoice.id }),
+              ]
+            );
+          }
+        }
+        await startApprovedProject(client, project.id);
+      }
+
+      if (d.status === 'kalah') {
+        const projectRes = await client.query(
+          `SELECT p.id FROM projects p
+           LEFT JOIN proposals pr ON pr.id = p.proposal_id
+           WHERE p.lead_id = $1 OR pr.lead_id = $1
+           LIMIT 1`,
+          [current.id]
+        );
+        if (projectRes.rows[0]) {
+          const err = new Error('Pesanan ini memiliki proyek terkait. Gunakan aksi Batalkan Pesanan agar tagihan dan proyek ditangani dengan aman.');
+          err.statusCode = 409;
+          throw err;
+        }
+      }
+
+      if (['baru', 'penawaran'].includes(d.status) && normalizeLeadStatus(current.status) === 'menang') {
+        const projectRes = await client.query(
+          `SELECT p.id FROM projects p
+           LEFT JOIN proposals pr ON pr.id = p.proposal_id
+           WHERE p.lead_id = $1 OR pr.lead_id = $1
+           LIMIT 1`,
+          [current.id]
+        );
+        if (projectRes.rows[0]) {
+          const err = new Error('Pesanan tidak dapat dikembalikan ke tahap sebelumnya setelah proyek dibuat. Gunakan aksi pembatalan bila kesepakatan dihentikan.');
+          err.statusCode = 409;
+          throw err;
+        }
+      }
+
+      const result = await client.query(
+        `UPDATE leads
+         SET status = COALESCE($1, status),
+             assigned_to = CASE WHEN $2 THEN $3 ELSE assigned_to END,
+             internal_notes = CASE WHEN $4 THEN $5 ELSE internal_notes END,
+             updated_at = NOW()
+         WHERE id = $6 RETURNING *`,
+        [
+          d.status || null,
+          d.assigned_to !== undefined,
+          d.assigned_to ?? null,
+          d.internal_notes !== undefined,
+          d.internal_notes !== undefined ? sanitizeText(d.internal_notes) : null,
+          current.id,
+        ]
+      );
+      return { lead: result.rows[0], approvalNotification };
+    });
+    if (!outcome) return res.status(404).json({ error: 'Pesanan tidak ditemukan.' });
+    if (outcome.approvalNotification) {
+      const { project, invoice, lead } = outcome.approvalNotification;
+      const clientRes = await query('SELECT id, name, email, phone FROM users WHERE id = $1', [project.client_id]);
+      if (clientRes.rows[0]) {
+        await notifyUser({
+          user: clientRes.rows[0],
+          subject: `Pesanan Disetujui: ${lead.lead_code}`,
+          message: `Halo ${clientRes.rows[0].name}, pesanan "${lead.project_title}" telah disetujui dan proyek mulai dikerjakan. Tahap pertama sudah tersedia di Portal Klien. Tagihan awal ${invoice.invoice_number} sebesar ${formatIDR(invoice.amount)} dapat dibayar melalui Midtrans sebelum ${formatDateID(invoice.due_date)}: ${env.frontendUrl}/profil?tab=tagihan`,
+          eventType: 'order_approved_project_started',
+          metadata: { leadId: lead.id, projectId: project.id, invoiceId: invoice.id },
+        });
+      }
+    }
+    res.json({ lead: { ...outcome.lead, status: normalizeLeadStatus(outcome.lead.status) } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/admin/leads/:id/cancel', requireAuth, requireRoles(...PROJECT_MANAGEMENT_ROLES), async (req, res, next) => {
+  try {
+    const { reason } = z.object({ reason: z.string().trim().min(10).max(1000) }).strict().parse(req.body);
+    const projectCountRes = await query(
+      `SELECT COUNT(DISTINCT p.id)::int AS count
+       FROM projects p
+       LEFT JOIN proposals linked_proposal ON linked_proposal.id = p.proposal_id
+       WHERE p.lead_id = $1 OR linked_proposal.lead_id = $1`,
+      [req.params.id]
     );
-    if (!updated.rows[0]) return res.status(404).json({ error: 'Lead tidak ditemukan.' });
-    res.json({ lead: updated.rows[0] });
+    if (projectCountRes.rows[0].count > 1) {
+      return res.status(409).json({ error: 'Pesanan ini memiliki lebih dari satu proyek terkait. Pemetaan proyek perlu ditinjau sebelum pembatalan.' });
+    }
+    const leadInfoRes = await query(
+      `SELECT l.id AS lead_id, p.id AS project_id, p.status AS project_status
+       FROM leads l
+       LEFT JOIN LATERAL (
+         SELECT p.* FROM projects p
+         LEFT JOIN proposals pr ON pr.id = p.proposal_id
+         WHERE p.lead_id = l.id OR pr.lead_id = l.id
+         ORDER BY CASE WHEN p.lead_id = l.id THEN 0 ELSE 1 END, p.created_at DESC
+         LIMIT 1
+       ) p ON TRUE
+       WHERE l.id = $1`,
+      [req.params.id]
+    );
+    const leadInfo = leadInfoRes.rows[0];
+    if (!leadInfo) return res.status(404).json({ error: 'Pesanan tidak ditemukan.' });
+    if (!leadInfo.project_id) return res.status(400).json({ error: 'Pesanan ini belum memiliki proyek yang perlu dihentikan.' });
+    if (leadInfo.project_status === 'dibatalkan') {
+      return res.json({ message: 'Proyek sudah dibatalkan sebelumnya.' });
+    }
+
+    const invoicesRes = await query(
+      `SELECT id, order_id, status, midtrans_snap_token, midtrans_transaction_id
+       FROM invoices WHERE project_id = $1`,
+      [leadInfo.project_id]
+    );
+    if (invoicesRes.rows.some((invoice) => invoice.status === 'lunas')) {
+      return res.status(409).json({
+        error: 'Pembatalan diblokir karena ada tagihan yang sudah lunas. Selesaikan tindak lanjut keuangan terlebih dahulu.',
+      });
+    }
+
+    const activeInvoices = invoicesRes.rows.filter((invoice) =>
+      ['belum_dibayar', 'menunggu_pembayaran'].includes(invoice.status)
+    );
+    for (const invoice of activeInvoices) {
+      if (invoice.midtrans_snap_token || invoice.midtrans_transaction_id) {
+        await cancelMidtransTransaction(invoice.order_id);
+      }
+    }
+
+    const result = await withTransaction(async (client) => {
+      const leadRes = await client.query('SELECT * FROM leads WHERE id = $1 FOR UPDATE', [req.params.id]);
+      const lead = leadRes.rows[0];
+      if (!lead) return null;
+      const projectRes = await client.query(
+        `SELECT p.* FROM projects p
+         LEFT JOIN proposals pr ON pr.id = p.proposal_id
+         WHERE p.id = $1 AND (p.lead_id = $2 OR pr.lead_id = $2)
+         FOR UPDATE OF p`,
+        [leadInfo.project_id, lead.id]
+      );
+      const project = projectRes.rows[0];
+      if (!project) {
+        const err = new Error('Relasi pesanan dan proyek berubah. Muat ulang data sebelum mencoba kembali.');
+        err.statusCode = 409;
+        throw err;
+      }
+
+      const lockedInvoices = await client.query('SELECT * FROM invoices WHERE project_id = $1 FOR UPDATE', [project.id]);
+      if (lockedInvoices.rows.some((invoice) => invoice.status === 'lunas')) {
+        const err = new Error('Pembatalan diblokir karena ada tagihan yang baru saja berstatus lunas.');
+        err.statusCode = 409;
+        throw err;
+      }
+      await client.query(
+        `UPDATE invoices SET status = 'dibatalkan', updated_at = NOW()
+         WHERE project_id = $1 AND status IN ('belum_dibayar','menunggu_pembayaran')`,
+        [project.id]
+      );
+      const cancelledProjectRes = await client.query(
+        `UPDATE projects SET status = 'dibatalkan', completed_at = NULL, updated_at = NOW()
+         WHERE id = $1 RETURNING *`,
+        [project.id]
+      );
+      const updatedLead = await client.query(
+        `UPDATE leads SET status = 'kalah', updated_at = NOW() WHERE id = $1 RETURNING *`,
+        [lead.id]
+      );
+      const safeReason = sanitizeText(reason);
+      await client.query(
+        `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, ip_address, user_agent, details)
+         VALUES ($1,'order.project_cancelled','lead',$2,$3,$4,$5::jsonb)`,
+        [req.user.id, lead.id, req.ip, req.get('user-agent') || '', JSON.stringify({ projectId: project.id, reason: safeReason })]
+      );
+      return { lead: updatedLead.rows[0], project: cancelledProjectRes.rows[0], reason: safeReason };
+    });
+    if (!result) return res.status(404).json({ error: 'Pesanan tidak ditemukan.' });
+    const clientRes = await query('SELECT id, name, email, phone FROM users WHERE id = $1', [result.project.client_id]);
+    if (clientRes.rows[0]) {
+      await notifyUser({
+        user: clientRes.rows[0],
+        subject: `Pesanan Dibatalkan: ${result.lead.lead_code}`,
+        message: `Halo ${clientRes.rows[0].name}, pesanan "${result.lead.project_title}" dan proyek terkait telah dibatalkan. Tagihan yang belum dibayar telah dibatalkan. Alasan: ${result.reason}`,
+        eventType: 'order_project_cancelled',
+        metadata: { leadId: result.lead.id, projectId: result.project.id },
+      });
+    }
+    res.json({ message: 'Pesanan dibatalkan. Proyek disimpan sebagai riwayat dan tagihan yang belum dibayar telah dibatalkan.', ...result });
   } catch (err) {
     next(err);
   }
@@ -287,7 +756,7 @@ router.get('/my-leads', requireAuth, async (req, res, next) => {
        ORDER BY created_at DESC`,
       [req.user.id, req.user.email]
     );
-    res.json({ leads: result.rows });
+    res.json({ leads: result.rows.map((lead) => ({ ...lead, status: normalizeLeadStatus(lead.status) })) });
   } catch (err) {
     next(err);
   }
@@ -559,7 +1028,29 @@ router.post('/proposals/:token/approve', optionalAuth, async (req, res, next) =>
     const { signer_name, payment_mode } = schema.parse(req.body);
 
     const output = await withTransaction(async (client) => {
-      const propRes = await client.query('SELECT * FROM proposals WHERE share_token = $1 FOR UPDATE', [req.params.token]);
+      const unlockedProposalRes = await client.query('SELECT * FROM proposals WHERE share_token = $1', [req.params.token]);
+      const unlockedProposal = unlockedProposalRes.rows[0];
+      if (!unlockedProposal) {
+        const err = new Error('Penawaran tidak ditemukan.');
+        err.statusCode = 404;
+        throw err;
+      }
+
+      let linkedLead = null;
+      if (unlockedProposal.lead_id) {
+        const leadRes = await client.query(
+          'SELECT * FROM leads WHERE id = $1 FOR UPDATE',
+          [unlockedProposal.lead_id]
+        );
+        linkedLead = leadRes.rows[0] || null;
+        if (!linkedLead) {
+          const err = new Error('Pesanan yang terhubung ke penawaran ini tidak ditemukan.');
+          err.statusCode = 409;
+          throw err;
+        }
+      }
+
+      const propRes = await client.query('SELECT * FROM proposals WHERE id = $1 FOR UPDATE', [unlockedProposal.id]);
       const proposal = propRes.rows[0];
       if (!proposal) {
         const err = new Error('Penawaran tidak ditemukan.');
@@ -575,6 +1066,22 @@ router.post('/proposals/:token/approve', optionalAuth, async (req, res, next) =>
         const err = new Error('Penawaran ini sudah tidak berlaku.');
         err.statusCode = 400;
         throw err;
+      }
+      if (linkedLead) {
+        const existingProjectRes = await client.query(
+          `SELECT p.id
+           FROM projects p
+           LEFT JOIN proposals linked_proposal ON linked_proposal.id = p.proposal_id
+           WHERE p.lead_id = $1 OR linked_proposal.lead_id = $1
+           LIMIT 1
+           FOR UPDATE OF p`,
+          [linkedLead.id]
+        );
+        if (existingProjectRes.rows[0]) {
+          const err = new Error('Pesanan ini sudah memiliki proyek. Penawaran lain tidak dapat disetujui untuk pesanan yang sama.');
+          err.statusCode = 409;
+          throw err;
+        }
       }
 
       // Ensure client user account exists so portal, contract, and invoices are owned properly
@@ -654,42 +1161,20 @@ router.post('/proposals/:token/approve', optionalAuth, async (req, res, next) =>
         [clientUser.id, finalDpPct, finalTerminPct, finalPelunasanPct, approvedAt, approvedIp, approvedUa, proposal.id]
       );
 
-      // Update associated lead status to 'menang'
-      if (proposal.lead_id) {
-        await client.query("UPDATE leads SET status = 'menang', updated_at = NOW() WHERE id = $1", [proposal.lead_id]);
-      }
-
-      // 2. Create Project (status: menunggu_dp — pengerjaan dimulai setelah pembayaran pertama lunas!)
-      const projectCode = generateCode('PRJ');
-      const targetEnd = new Date(Date.now() + Number(proposal.duration_days || 30) * 86400000);
-      const projRes = await client.query(
-        `INSERT INTO projects (project_code, proposal_id, client_id, title, category, description, total_value, status, progress_percent, target_end_date)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,'menunggu_dp',0,$8) RETURNING *`,
-        [
-          projectCode,
-          proposal.id,
-          clientUser.id,
-          proposal.title,
-          proposal.service_category,
-          proposal.scope_summary,
-          proposal.total_price,
-          targetEnd,
-        ]
-      );
-      const project = projRes.rows[0];
-
-      // 3. Create Milestones from proposal plan
-      const plan = Array.isArray(proposal.milestones_plan) ? proposal.milestones_plan : [];
-      let cumulativeDays = 0;
-      for (let i = 0; i < plan.length; i++) {
-        const m = plan[i];
-        cumulativeDays += Number(m.duration_days || 7);
-        const dueDate = new Date(Date.now() + cumulativeDays * 86400000);
-        await client.query(
-          `INSERT INTO milestones (project_id, order_index, title, description, due_date, status)
-           VALUES ($1, $2, $3, $4, $5, 'belum_mulai')`,
-          [project.id, i + 1, m.title, m.description || '', dueDate]
-        );
+      const approvedProposal = {
+        ...proposal,
+        status: 'disetujui',
+        client_id: clientUser.id,
+        dp_percentage: finalDpPct,
+        termin_percentage: finalTerminPct,
+        pelunasan_percentage: finalPelunasanPct,
+        approved_at: approvedAt,
+        approved_ip: approvedIp,
+      };
+      const project = await ensureProjectForApprovedProposal(client, approvedProposal, linkedLead);
+      await startApprovedProject(client, project.id);
+      if (linkedLead) {
+        await client.query("UPDATE leads SET status = 'menang', updated_at = NOW() WHERE id = $1", [linkedLead.id]);
       }
 
       // 4. Generate Contract PDF automatically (F-10)
@@ -799,7 +1284,7 @@ router.post('/proposals/:token/approve', optionalAuth, async (req, res, next) =>
     await notifyUser({
       user: output.clientUser,
       subject: `Kontrak ${output.contract.contract_number} & Invoice ${invoiceLabel} Siap Dibayar`,
-      message: `Terima kasih telah menyetujui penawaran "${output.proposal.title}".\nDokumen Kontrak PDF telah tersimpan di Portal Klien.\nSilakan selesaikan pembayaran ${invoiceLabel} sebesar ${formatIDR(output.dpInvoice.amount)} melalui Midtrans (batas bayar ${formatDateID(output.dpInvoice.due_date)}) agar pengerjaan segera dimulai: ${env.frontendUrl}/profil?tab=tagihan${nextPaymentNote}${activationNote}`,
+      message: `Terima kasih telah menyetujui penawaran "${output.proposal.title}".\nDokumen Kontrak PDF telah tersimpan di Portal Klien.\nPengerjaan proyek sudah dimulai. Silakan selesaikan pembayaran ${invoiceLabel} sebesar ${formatIDR(output.dpInvoice.amount)} melalui Midtrans sesuai tenggat ${formatDateID(output.dpInvoice.due_date)}: ${env.frontendUrl}/profil?tab=tagihan${nextPaymentNote}${activationNote}`,
       eventType: 'proposal_approved',
       metadata: { projectId: output.project.id, contractId: output.contract.id, paymentMode: output.isFullUpfront ? 'lunas' : 'dp' },
     });

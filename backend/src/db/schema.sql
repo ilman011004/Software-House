@@ -97,6 +97,8 @@ CREATE TABLE IF NOT EXISTS portfolios (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE portfolios ADD COLUMN IF NOT EXISTS live_url TEXT;
+
 CREATE INDEX IF NOT EXISTS idx_portfolios_category ON portfolios(category);
 
 -- 5. Blog & Artikel Edukasi (CMS + SEO)
@@ -119,6 +121,42 @@ CREATE TABLE IF NOT EXISTS blog_posts (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+UPDATE blog_posts
+SET content = $updated_content$
+Sebelum menunjuk vendor, gunakan daftar berikut sebagai bahan diskusi dengan tim IT dan legal Anda.
+
+### 1. Enkripsi & Hashing Modern
+
+Seluruh halaman wajib HTTPS dan kata sandi pengguna di-hash dengan bcrypt atau argon2.
+
+### 2. Kontrol Akses Ketat
+
+File proyek dan data pribadi hanya boleh diakses oleh pihak yang berwenang, serta akun admin dilengkapi autentikasi dua langkah (2FA).
+
+### 3. Persetujuan Eksplisit & Hak Hapus Data
+
+Formulir pendaftaran maupun brief harus mencatat stempel waktu persetujuan privasi, dan pengguna memiliki mekanisme penghapusan akun.
+
+### 4. Keamanan Transaksi Pembayaran
+
+Aplikasi tidak pernah menyimpan nomor kartu pelanggan; seluruh proses pembayaran diserahkan ke gerbang tersertifikasi seperti Midtrans dengan verifikasi tanda tangan webhook SHA-512.
+
+## Penutup
+
+Gunakan checklist ini sebagai bahan awal. Cocokkan kebutuhan dengan konteks sistem Anda dan tinjau bersama pihak yang berwenang.
+$updated_content$,
+    updated_at = NOW()
+WHERE slug = 'kepatuhan-uu-pdp-pada-sistem-internal-perusahaan'
+  AND content = $legacy_content$
+Sejak berlakunya UU Perlindungan Data Pribadi (UU PDP No. 27 Tahun 2022), perusahaan dan instansi di Indonesia wajib memastikan sistem internal yang dibangun vendor mematuhi prinsip keamanan data sejak tahap desain.
+
+### Checklist Keamanan Minimum Vendor Software House
+1. **Enkripsi & Hashing Modern**: Seluruh halaman wajib HTTPS dan kata sandi pengguna di-hash dengan bcrypt atau argon2.
+2. **Kontrol Akses Ketat**: File proyek dan data pribadi hanya boleh diakses oleh pihak yang berwenang, serta akun admin dilengkapi autentikasi dua langkah (2FA).
+3. **Persetujuan Eksplisit & Hak Hapus Data**: Formulir pendaftaran maupun brief harus mencatat stempel waktu persetujuan privasi, dan pengguna memiliki mekanisme penghapusan akun.
+4. **Keamanan Transaksi Pembayaran**: Aplikasi tidak pernah menyimpan nomor kartu pelanggan; seluruh proses pembayaran diserahkan ke gerbang tersertifikasi seperti Midtrans dengan verifikasi tanda tangan webhook SHA-512.
+$legacy_content$;
+
 -- 6. Leads & Formulir Brief Proyek (F-04, F-05, F-17)
 CREATE TABLE IF NOT EXISTS leads (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -140,13 +178,19 @@ CREATE TABLE IF NOT EXISTS leads (
   attachment_path TEXT,
   attachment_name VARCHAR(255),
   referral_code_used VARCHAR(32),
-  status VARCHAR(30) NOT NULL DEFAULT 'baru' CHECK (status IN ('baru', 'dihubungi', 'penawaran', 'menang', 'kalah')),
+  status VARCHAR(30) NOT NULL DEFAULT 'baru' CHECK (status IN ('baru', 'penawaran', 'menang', 'kalah', 'selesai')),
   assigned_to UUID REFERENCES users(id) ON DELETE SET NULL,
   internal_notes TEXT,
   pdp_consent_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE leads DROP CONSTRAINT IF EXISTS leads_status_check;
+UPDATE leads SET status = 'baru' WHERE status = 'dihubungi';
+ALTER TABLE leads
+  ADD CONSTRAINT leads_status_check
+  CHECK (status IN ('baru', 'penawaran', 'menang', 'kalah', 'selesai'));
 
 CREATE INDEX IF NOT EXISTS idx_leads_status ON leads(status);
 CREATE INDEX IF NOT EXISTS idx_leads_email ON leads(email);
@@ -458,3 +502,32 @@ CREATE TABLE IF NOT EXISTS clients (
 );
 
 CREATE INDEX IF NOT EXISTS idx_clients_published ON clients(is_published, is_featured, sort_order);
+
+-- Link one order to at most one project; existing links are populated by the reviewed backfill.
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS lead_id UUID REFERENCES leads(id) ON DELETE SET NULL;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS client_company VARCHAR(180);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_projects_lead_id_unique
+  ON projects(lead_id) WHERE lead_id IS NOT NULL;
+
+-- Archived milestones remain available for audit and preserve file/ticket references.
+ALTER TABLE milestones ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+ALTER TABLE milestones ADD COLUMN IF NOT EXISTS archived_by UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE milestones ADD COLUMN IF NOT EXISTS archive_reason TEXT;
+
+CREATE TABLE IF NOT EXISTS milestone_status_history (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  milestone_id UUID REFERENCES milestones(id) ON DELETE SET NULL,
+  changed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  from_status VARCHAR(30),
+  to_status VARCHAR(30) NOT NULL,
+  change_source VARCHAR(20) NOT NULL CHECK (change_source IN ('admin', 'client', 'system')),
+  reason TEXT,
+  is_override BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_milestone_status_history_project
+  ON milestone_status_history(project_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_milestone_status_history_milestone
+  ON milestone_status_history(milestone_id, created_at DESC);

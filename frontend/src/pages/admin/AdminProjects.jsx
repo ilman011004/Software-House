@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronRight, Search } from 'lucide-react';
+import { ChevronRight, ExternalLink, Search } from 'lucide-react';
 import { api } from '../../lib/api';
 import { CATEGORY_LABELS, formatDateID, formatIDR } from '../../lib/format';
 import { StatusBadge } from '../../components/ui/StatusBadge';
@@ -81,6 +81,14 @@ export function AdminProjects() {
                           {p.project_code} • {CATEGORY_LABELS[p.category] || p.category}
                         </p>
                       </Link>
+                      {p.lead_id && (
+                        <Link
+                          to={`/admin/leads/${p.lead_id}`}
+                          className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-brand-700 hover:underline"
+                        >
+                          Lihat Pesanan{p.lead_code ? ` ${p.lead_code}` : ''} <ExternalLink className="h-3 w-3" />
+                        </Link>
+                      )}
                     </td>
                     <td className="py-3.5 px-3">
                       <p className="font-semibold text-slate-900">{p.client_company || p.client_name}</p>

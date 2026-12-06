@@ -44,7 +44,6 @@ export const PERSONA_LABELS = {
 export const STATUS_META = {
   // Pesanan / Leads
   baru: { label: 'Pesanan Baru', tone: 'blue' },
-  dihubungi: { label: 'Sedang Diskusi', tone: 'amber' },
   penawaran: { label: 'Penawaran Dikirim', tone: 'indigo' },
   menang: { label: 'Deal / Disetujui', tone: 'emerald' },
   kalah: { label: 'Dibatalkan', tone: 'slate' },

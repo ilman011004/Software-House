@@ -583,13 +583,27 @@ Setelah pelunasan, repositori kode sumber dan kredensial server sepenuhnya harus
         slug: 'kepatuhan-uu-pdp-pada-sistem-internal-perusahaan',
         title: 'Standar Keamanan & Kepatuhan UU PDP No. 27/2022 untuk Sistem Custom Perusahaan',
         excerpt: 'Hal-hal wajib yang perlu diperiksa tim IT dan pengadaan sebelum menunjuk vendor pembuat aplikasi internal.',
-        content: `Sejak berlakunya UU Perlindungan Data Pribadi (UU PDP No. 27 Tahun 2022), perusahaan dan instansi di Indonesia wajib memastikan sistem internal yang dibangun vendor mematuhi prinsip keamanan data sejak tahap desain.
+        content: `Sebelum menunjuk vendor, gunakan daftar berikut sebagai bahan diskusi dengan tim IT dan legal Anda.
 
-### Checklist Keamanan Minimum Vendor Software House
-1. **Enkripsi & Hashing Modern**: Seluruh halaman wajib HTTPS dan kata sandi pengguna di-hash dengan bcrypt atau argon2.
-2. **Kontrol Akses Ketat**: File proyek dan data pribadi hanya boleh diakses oleh pihak yang berwenang, serta akun admin dilengkapi autentikasi dua langkah (2FA).
-3. **Persetujuan Eksplisit & Hak Hapus Data**: Formulir pendaftaran maupun brief harus mencatat stempel waktu persetujuan privasi, dan pengguna memiliki mekanisme penghapusan akun.
-4. **Keamanan Transaksi Pembayaran**: Aplikasi tidak pernah menyimpan nomor kartu pelanggan; seluruh proses pembayaran diserahkan ke gerbang tersertifikasi seperti Midtrans dengan verifikasi tanda tangan webhook SHA-512.`,
+### 1. Enkripsi & Hashing Modern
+
+Seluruh halaman wajib HTTPS dan kata sandi pengguna di-hash dengan bcrypt atau argon2.
+
+### 2. Kontrol Akses Ketat
+
+File proyek dan data pribadi hanya boleh diakses oleh pihak yang berwenang, serta akun admin dilengkapi autentikasi dua langkah (2FA).
+
+### 3. Persetujuan Eksplisit & Hak Hapus Data
+
+Formulir pendaftaran maupun brief harus mencatat stempel waktu persetujuan privasi, dan pengguna memiliki mekanisme penghapusan akun.
+
+### 4. Keamanan Transaksi Pembayaran
+
+Aplikasi tidak pernah menyimpan nomor kartu pelanggan; seluruh proses pembayaran diserahkan ke gerbang tersertifikasi seperti Midtrans dengan verifikasi tanda tangan webhook SHA-512.
+
+## Penutup
+
+Gunakan checklist ini sebagai bahan awal. Cocokkan kebutuhan dengan konteks sistem Anda dan tinjau bersama pihak yang berwenang.`,
         category: 'Keamanan & Enterprise',
         tags: ['UU PDP', 'Keamanan', 'Enterprise', 'ERP'],
         cover_image: 'https://images.unsplash.com/photo-1555949963-ff9fe0c870eb?auto=format&fit=crop&w=1200&q=80',
@@ -680,7 +694,7 @@ Setelah pelunasan, repositori kode sumber dan kredensial server sepenuhnya harus
         `INSERT INTO leads (lead_code, user_id, name, email, phone, company_name, persona, service_category, project_title, requirements, features_selected, budget_range, target_deadline, estimated_min_price, estimated_max_price, status, assigned_to, internal_notes)
          VALUES
          ('LD-2612-STRT02', NULL, 'Fajar Ramadhan', 'fajar@taniexpress.id', '628157778899', 'TaniExpress Startup', 'startup', 'mobile', 'MVP Aplikasi Kurir Hasil Panen Android', 'Aplikasi untuk petani menjadwalkan jemput panen, tracking kurir, dan pembayaran digital.', '["payment_gateway","auth_rbac","uiux_custom"]'::jsonb, 'Rp 40 jt - Rp 60 jt', '3 bulan', 53500000, 78500000, 'penawaran', $1, 'Penawaran tahap 1 sudah dikirim, menunggu review co-founder.'),
-         ('LD-2612-ENTP03', $2, 'Sinta Wijaya', 'sinta@logistikcepat.co.id', '6281122334455', 'PT Logistik Cepat Indonesia', 'enterprise', 'custom_system', 'Modul Manajemen Gudang & Audit Stok v2', 'Penambahan modul multi-gudang barcode dan laporan arus kas terintegrasi.', '["multi_branch","audit_security","custom_api"]'::jsonb, 'Rp 75 jt - Rp 120 jt', '4 bulan', 77000000, 180000000, 'dihubungi', $1, 'Jadwal discovery call Kamis pukul 10.00 WIB.'),
+         ('LD-2612-ENTP03', $2, 'Sinta Wijaya', 'sinta@logistikcepat.co.id', '6281122334455', 'PT Logistik Cepat Indonesia', 'enterprise', 'custom_system', 'Modul Manajemen Gudang & Audit Stok v2', 'Penambahan modul multi-gudang barcode dan laporan arus kas terintegrasi.', '["multi_branch","audit_security","custom_api"]'::jsonb, 'Rp 75 jt - Rp 120 jt', '4 bulan', 77000000, 180000000, 'baru', $1, 'Jadwal discovery call Kamis pukul 10.00 WIB.'),
          ('LD-2612-UMKM04', NULL, 'Dewi Kartika', 'dewi@batiksekar.id', '6281911223344', 'Batik Sekar Solo', 'umkm', 'website', 'Website Company Profile & Katalog Batik', 'Website profil butik batik agar mudah ditemukan di Google dan bisa terima permintaan grosir.', '["seo_blog"]'::jsonb, 'Rp 5 jt - Rp 8 jt', '2 minggu', 6500000, 11500000, 'baru', NULL, 'Baru masuk dari formulir brief.')`,
         [salesId, sintaId]
       );

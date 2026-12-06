@@ -1,5 +1,6 @@
 import { STATUS_META } from '../../lib/format';
 import { useAuth } from '../../context/AuthContext';
+import { CheckCircle2 } from 'lucide-react';
 
 const TONE_CLASSES = {
   emerald: 'bg-emerald-50 text-emerald-800 border-emerald-200',
@@ -34,6 +35,7 @@ export function StatusBadge({ status, labelOverride }) {
 
   return (
     <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${classes}`}>
+      {status === 'selesai' && <CheckCircle2 aria-hidden="true" className="mr-1 h-3.5 w-3.5" />}
       {labelOverride || contextualLabel || meta.label}
     </span>
   );

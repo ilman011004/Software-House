@@ -10,10 +10,10 @@ import { DocumentHead } from '../../components/seo/DocumentHead';
 const STAGE_TABS = [
   { key: 'all', label: 'Semua' },
   { key: 'baru', label: 'Pesanan Baru' },
-  { key: 'dihubungi', label: 'Sedang Diskusi' },
   { key: 'penawaran', label: 'Penawaran Dikirim' },
   { key: 'menang', label: 'Deal / Disetujui' },
   { key: 'kalah', label: 'Dibatalkan' },
+  { key: 'selesai', label: 'Pesanan Selesai' },
 ];
 
 /**
@@ -39,9 +39,10 @@ export function AdminLeads() {
   }, []);
 
   const stageCounts = useMemo(() => {
-    const map = { all: leads.length, baru: 0, dihubungi: 0, penawaran: 0, menang: 0, kalah: 0 };
+    const map = { all: leads.length, baru: 0, penawaran: 0, menang: 0, kalah: 0, selesai: 0 };
     for (const l of leads) {
-      if (map[l.status] !== undefined) map[l.status] += 1;
+      const status = l.status === 'dihubungi' ? 'baru' : l.status;
+      if (map[status] !== undefined) map[status] += 1;
     }
     return map;
   }, [leads]);
@@ -49,7 +50,8 @@ export function AdminLeads() {
   const filteredLeads = useMemo(() => {
     const q = search.trim().toLowerCase();
     return leads.filter((l) => {
-      if (filter !== 'all' && l.status !== filter) return false;
+      const status = l.status === 'dihubungi' ? 'baru' : l.status;
+      if (filter !== 'all' && status !== filter) return false;
       if (!q) return true;
       return (
         l.project_title?.toLowerCase().includes(q) ||
@@ -182,7 +184,10 @@ export function AdminLeads() {
                           {lead.estimated_min_price ? formatIDR(lead.estimated_min_price) : '-'}
                         </td>
                         <td className="py-3.5 px-3 whitespace-nowrap">
-                          <StatusBadge status={lead.status} />
+                          <StatusBadge
+                            status={lead.status}
+                            labelOverride={lead.status === 'selesai' ? 'Pesanan Selesai' : undefined}
+                          />
                         </td>
                         <td className="py-3.5 px-3 text-slate-500 whitespace-nowrap">
                           {formatDateID(lead.created_at)}

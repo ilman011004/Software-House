@@ -21,10 +21,10 @@ import { DocumentHead } from '../../components/seo/DocumentHead';
 
 const STATUS_OPTIONS = [
   { value: 'baru', label: 'Pesanan Baru' },
-  { value: 'dihubungi', label: 'Sedang Diskusi' },
   { value: 'penawaran', label: 'Penawaran Dikirim' },
   { value: 'menang', label: 'Deal / Disetujui' },
   { value: 'kalah', label: 'Dibatalkan' },
+  { value: 'selesai', label: 'Pesanan Selesai' },
 ];
 
 /**
@@ -37,6 +37,7 @@ export function AdminLeadDetail() {
 
   const [lead, setLead] = useState(null);
   const [note, setNote] = useState('');
+  const [agreedPrice, setAgreedPrice] = useState('');
   const [error, setError] = useState('');
 
   const load = useCallback(() => {
@@ -45,6 +46,12 @@ export function AdminLeadDetail() {
       .then((d) => {
         setLead(d.lead);
         setNote(d.lead?.internal_notes || '');
+        setAgreedPrice(
+          d.lead?.project_value ||
+            d.lead?.approved_proposal_price ||
+            d.lead?.package_price ||
+            ''
+        );
       })
       .catch((e) => setError(e.message));
   }, [id]);
@@ -55,8 +62,23 @@ export function AdminLeadDetail() {
 
   const handleStatusChange = async (status) => {
     try {
-      const res = await api.patch(`/api/leads/admin/leads/${id}`, { status });
-      setLead(res.lead);
+      const payload = { status };
+      const needsAgreedPrice =
+        status === 'menang' &&
+        !lead.project_id &&
+        !lead.approved_proposal_price &&
+        !lead.package_price;
+      if (needsAgreedPrice) {
+        const amount = Number(agreedPrice);
+        if (!Number.isSafeInteger(amount) || amount <= 0) {
+          toast.error('Masukkan nilai final yang disepakati sebelum menyetujui pesanan.');
+          return;
+        }
+        payload.agreed_price = amount;
+      }
+      const res = await api.patch(`/api/leads/admin/leads/${id}`, payload);
+      setLead((current) => ({ ...current, ...res.lead }));
+      load();
       const label = STATUS_OPTIONS.find((o) => o.value === status)?.label || status;
       toast.success(`Status pesanan diperbarui menjadi "${label}".`);
     } catch (err) {
@@ -70,6 +92,19 @@ export function AdminLeadDetail() {
       const res = await api.patch(`/api/leads/admin/leads/${id}`, { internal_notes: note });
       setLead(res.lead);
       toast.success('Catatan internal berhasil disimpan.');
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
+
+  const cancelProjectOrder = async () => {
+    if (!window.confirm('Batalkan pesanan dan hentikan proyek? Tagihan yang belum dibayar akan dibatalkan; proyek tetap disimpan sebagai riwayat.')) return;
+    const reason = window.prompt('Tuliskan alasan pembatalan (minimal 10 karakter):');
+    if (reason === null) return;
+    try {
+      await api.post(`/api/leads/admin/leads/${id}/cancel`, { reason });
+      toast.success('Pesanan dan proyek berhasil dibatalkan.');
+      load();
     } catch (err) {
       toast.error(err.message);
     }
@@ -111,7 +146,10 @@ export function AdminLeadDetail() {
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-xs font-bold text-brand-700">{lead.lead_code}</span>
-              <StatusBadge status={lead.status} />
+              <StatusBadge
+                status={lead.status}
+                labelOverride={lead.status === 'selesai' ? 'Pesanan Selesai' : undefined}
+              />
               <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
                 {PERSONA_LABELS[lead.persona]}
               </span>
@@ -131,10 +169,45 @@ export function AdminLeadDetail() {
               value={lead.status}
               onChange={(e) => handleStatusChange(e.target.value)}
             >
-              {STATUS_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
+              {STATUS_OPTIONS.map((opt) => {
+                const expectedStatus = lead.project_status === 'dibatalkan'
+                  ? 'kalah'
+                  : lead.project_status === 'selesai'
+                    ? 'selesai'
+                    : 'menang';
+                const disabled = lead.project_id
+                  ? opt.value !== expectedStatus
+                  : opt.value === 'selesai' && lead.status !== 'selesai';
+                return <option key={opt.value} value={opt.value} disabled={disabled}>{opt.label}</option>;
+              })}
             </select>
+            {!lead.project_id && !lead.approved_proposal_price && !lead.package_price && (
+              <label className="mt-3 block text-[11px] font-semibold text-slate-600">
+                Nilai final yang disepakati (wajib untuk pesanan custom)
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  className="input-field mt-1 py-2 text-xs"
+                  value={agreedPrice}
+                  onChange={(e) => setAgreedPrice(e.target.value)}
+                  placeholder="Contoh: 15000000"
+                />
+              </label>
+            )}
+            {!lead.project_id && lead.package_price && (
+              <p className="mt-2 text-[11px] text-slate-500">
+                Nilai proyek mengikuti harga paket: {formatIDR(lead.package_price)}.
+              </p>
+            )}
+            {!lead.project_id && lead.approved_proposal_price && (
+              <p className="mt-2 text-[11px] text-slate-500">
+                Nilai proyek mengikuti penawaran yang disetujui: {formatIDR(lead.approved_proposal_price)}.
+              </p>
+            )}
+            {lead.status !== 'selesai' && (
+              <p className="mt-1 text-[11px] text-slate-500">Saat disetujui, proyek dan tahap pertama dibuat otomatis. Penawaran bersifat opsional.</p>
+            )}
           </div>
         </div>
 
@@ -152,9 +225,43 @@ export function AdminLeadDetail() {
             onClick={() => navigate('/admin/penawaran/baru', { state: { fromLead: lead } })}
             className="btn-primary px-4 py-2.5 text-xs"
           >
-            <FilePlus2 className="h-4 w-4" /> Buat Penawaran Resmi
+            <FilePlus2 className="h-4 w-4" /> Buat Penawaran (Opsional)
           </button>
+          {lead.status === 'menang' && !lead.project_id && (
+            <button type="button" onClick={() => handleStatusChange('menang')} className="btn-secondary px-4 py-2.5 text-xs">
+              <Briefcase className="h-4 w-4" /> Buat Proyek dari Pesanan
+            </button>
+          )}
+          {lead.project_id && (
+            <Link to={`/admin/proyek/${lead.project_id}`} className="btn-secondary px-4 py-2.5 text-xs">
+              Lihat Proyek {lead.project_code ? `(${lead.project_code})` : ''}
+            </Link>
+          )}
+          {lead.project_id && lead.linked_project_count <= 1 && lead.project_status !== 'dibatalkan' && lead.status !== 'selesai' && (
+            <button type="button" onClick={cancelProjectOrder} className="btn-secondary px-4 py-2.5 text-xs text-rose-700 hover:bg-rose-50">
+              Batalkan Pesanan &amp; Proyek
+            </button>
+          )}
         </div>
+        {lead.project_id && (
+          <div className="mt-4 rounded-lg border border-brand-100 bg-brand-50/60 p-3 text-xs text-slate-700">
+            <span className="font-bold">Proyek terkait:</span> {lead.project_code} • {lead.linked_project_title} • Nilai kontrak {formatIDR(lead.project_value)} • Status {lead.project_status}
+            {Number(lead.project_value) < Number(lead.estimated_min_price) ||
+            (Number(lead.estimated_max_price) > 0 && Number(lead.project_value) > Number(lead.estimated_max_price)) ? (
+              <span className="mt-1 block text-slate-500">Nilai proyek berada di luar rentang estimasi pesanan; nilai kontrak mengikuti penawaran yang disetujui.</span>
+            ) : null}
+          </div>
+        )}
+        {lead.linked_project_count > 1 && (
+          <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
+            Ada beberapa proyek yang terhubung ke pesanan ini. Pembatalan otomatis diblokir sampai relasinya ditinjau.
+          </div>
+        )}
+        {lead.status === 'menang' && !lead.project_id && (
+          <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+            Pesanan ini berstatus Deal tetapi belum memiliki proyek. Setujui ulang untuk membuat proyek otomatis; penawaran tidak wajib.
+          </div>
+        )}
       </div>
 
       {/* 1. Biodata Perusahaan / Pemesan */}

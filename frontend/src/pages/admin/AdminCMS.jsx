@@ -236,7 +236,7 @@ export function AdminCMS() {
                     {!svc.is_published && <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-500">Draft</span>}
                   </p>
                   <p className="mt-0.5 text-slate-500">
-                    Mulai <strong className="tabular-nums text-brand-700">{formatIDR(svc.starting_price)}</strong> • {svc.estimated_duration} • Urutan #{svc.sort_order}
+                    Durasi {svc.estimated_duration} • Urutan #{svc.sort_order}
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
