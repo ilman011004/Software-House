@@ -171,13 +171,14 @@ export async function runDueInvoiceReminders() {
         maximumFractionDigits: 0,
       }).format(inv.amount);
 
+      const payUrl = inv.public_token ? `${env.frontendUrl}/bayar/${inv.public_token}` : `${env.frontendUrl}/`;
       await notifyUser({
         user: { id: inv.client_id, email: inv.client_email, phone: inv.client_phone },
         subject: `Pengingat Tagihan ${inv.invoice_number} — ${env.appName}`,
-        message: `Halo ${inv.client_name},\n\nTagihan ${inv.invoice_number} (${inv.description}) sebesar ${amountFormatted} akan jatuh tempo pada ${new Date(inv.due_date).toLocaleDateString('id-ID')}.\nSilakan selesaikan pembayaran melalui Midtrans di Portal Klien: ${env.frontendUrl}/portal/tagihan`,
-        whatsappMessage: `[${env.appName}] Halo ${inv.client_name}, pengingat tagihan ${inv.invoice_number} (${amountFormatted}) mendekati jatuh tempo. Bayar mudah via Midtrans di ${env.frontendUrl}/portal/tagihan`,
+        message: `Halo ${inv.client_name},\n\nTagihan ${inv.invoice_number} (${inv.description}) sebesar ${amountFormatted} akan jatuh tempo pada ${new Date(inv.due_date).toLocaleDateString('id-ID')}.\nSilakan selesaikan pembayaran langsung tanpa login di:\n${payUrl}`,
+        whatsappMessage: `[${env.appName}] Halo ${inv.client_name}, pengingat tagihan ${inv.invoice_number} (${amountFormatted}) mendekati jatuh tempo. Bayar mudah di: ${payUrl}`,
         eventType: 'invoice_due_reminder',
-        metadata: { invoiceId: inv.id, invoiceNumber: inv.invoice_number },
+        metadata: { invoiceId: inv.id, invoiceNumber: inv.invoice_number, payUrl },
       });
 
       await query(

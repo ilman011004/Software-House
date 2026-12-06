@@ -7,6 +7,7 @@ import { buildProjectPaymentPlan } from '../../utils/paymentSchedule.js';
 import { logger } from '../../utils/logger.js';
 import { notifyUser } from '../notifications/service.js';
 import { recordAuditLog } from '../../middleware/audit.js';
+import { lockProjectWorkflow, recalculateProjectState } from '../projects/workflow.js';
 
 /**
  * F-12: Pemroses Webhook Midtrans yang memenuhi seluruh kriteria penerimaan:
@@ -74,7 +75,27 @@ export async function processMidtransWebhook(payload, { req = null, serverKeyOve
       return { duplicate: true, message: 'Notifikasi duplikat diabaikan (idempotent).' };
     }
 
-    // Lock invoice row FOR UPDATE to prevent race conditions
+    const invoiceLookupRes = await client.query('SELECT project_id FROM invoices WHERE order_id = $1', [orderId]);
+    if (!invoiceLookupRes.rows[0]) {
+      await client.query(
+        `INSERT INTO payment_transactions (order_id, transaction_id, idempotency_key, gross_amount, payment_type, transaction_status, fraud_status, signature_valid, raw_payload)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,TRUE,$8)`,
+        [orderId, transactionId, idempotencyKey, grossAmount, paymentType, transactionStatus, fraudStatus, JSON.stringify(payload)]
+      );
+      return { notFound: true };
+    }
+
+    const initialProjectId = invoiceLookupRes.rows[0].project_id;
+    if (initialProjectId) {
+      const lockedProject = await lockProjectWorkflow(client, initialProjectId);
+      if (!lockedProject) {
+        const err = new Error('Invoice terhubung ke proyek yang tidak ditemukan.');
+        err.statusCode = 409;
+        throw err;
+      }
+    }
+
+    // Lock project before invoice so webhook and cancellation use the same lock order.
     const invRes = await client.query(
       `SELECT i.*, u.name AS client_name, u.email AS client_email, u.phone AS client_phone, u.company_name AS client_company
        FROM invoices i
@@ -91,6 +112,11 @@ export async function processMidtransWebhook(payload, { req = null, serverKeyOve
         [orderId, transactionId, idempotencyKey, grossAmount, paymentType, transactionStatus, fraudStatus, JSON.stringify(payload)]
       );
       return { notFound: true };
+    }
+    if (invoice.project_id !== initialProjectId) {
+      const err = new Error('Relasi invoice dan proyek berubah saat pembayaran diproses. Silakan coba ulang webhook.');
+      err.statusCode = 409;
+      throw err;
     }
 
     // Record verified webhook transaction first (unique constraint guarantees zero duplicates)
@@ -141,40 +167,41 @@ export async function processMidtransWebhook(payload, { req = null, serverKeyOve
     const updatedInvoice = updatedInvRes.rows[0];
 
     let project = null;
+    let projectCompleted = false;
     if (mappedStatus === 'lunas' && invoice.project_id) {
       const projRes = await client.query('SELECT * FROM projects WHERE id = $1', [invoice.project_id]);
       project = projRes.rows[0];
 
       if (project) {
-        // Flow Diagram: "Pengerjaan dimulai setelah DP terbayar lewat Midtrans"
+        // Package checkout projects remain pending until their first payment is verified.
         if ((invoice.invoice_type === 'dp' || invoice.invoice_type === 'paket') && project.status === 'menunggu_dp') {
           await client.query(
-            `UPDATE projects SET status = 'berjalan', start_date = CURRENT_DATE, progress_percent = GREATEST(progress_percent, 10), updated_at = NOW()
+            `UPDATE projects SET start_date = COALESCE(start_date, CURRENT_DATE), updated_at = NOW()
              WHERE id = $1`,
             [project.id]
           );
-          await client.query(
+          const startedMilestone = await client.query(
             `UPDATE milestones SET status = 'dikerjakan', updated_at = NOW()
-             WHERE project_id = $1 AND order_index = 1 AND status = 'belum_mulai'`,
+             WHERE project_id = $1 AND order_index = 1 AND status = 'belum_mulai' AND archived_at IS NULL
+             RETURNING id`,
             [project.id]
           );
+          if (startedMilestone.rows[0]) {
+            await client.query(
+              `INSERT INTO milestone_status_history
+                (project_id, milestone_id, from_status, to_status, change_source, reason)
+               VALUES ($1,$2,'belum_mulai','dikerjakan','system','Pembayaran awal terverifikasi.')`,
+              [project.id, startedMilestone.rows[0].id]
+            );
+          }
         }
 
-        // Jika pembayaran Lunas Penuh 100% ('paket'), langsung buka status komisi referral
-        if (invoice.invoice_type === 'paket' && Number(invoice.amount) >= Number(project.total_value || 0)) {
-          await client.query(
-            `UPDATE referrals SET status = 'siap_dibayar' WHERE project_id = $1 AND status = 'menunggu_pelunasan'`,
-            [project.id]
-          );
-        }
+        const state = await recalculateProjectState(client, project.id);
+        project = state?.project || project;
+        projectCompleted = Boolean(state?.completedNow);
 
-        // If Pelunasan is paid -> mark project 'selesai' and unlock referral commission!
-        if (invoice.invoice_type === 'pelunasan') {
-          await client.query(
-            `UPDATE projects SET status = 'selesai', progress_percent = 100, completed_at = NOW(), updated_at = NOW()
-             WHERE id = $1`,
-            [project.id]
-          );
+        // Commission can be released when the full core contract value is paid.
+        if (state && state.paidAmount >= Number(project.total_value || 0)) {
           await client.query(
             `UPDATE referrals SET status = 'siap_dibayar' WHERE project_id = $1 AND status = 'menunggu_pelunasan'`,
             [project.id]
@@ -194,6 +221,7 @@ export async function processMidtransWebhook(payload, { req = null, serverKeyOve
         company_name: invoice.client_company,
       },
       project,
+      projectCompleted,
       mappedStatus,
     };
   });
@@ -266,14 +294,27 @@ export async function processMidtransWebhook(payload, { req = null, serverKeyOve
       }
     }
 
+    const payUrl = txResult.invoice.public_token
+      ? `${env.frontendUrl}/bayar/${txResult.invoice.public_token}`
+      : `${env.frontendUrl}/`;
+
     await notifyUser({
       user: txResult.clientInfo,
       subject: `Pembayaran Lunas: ${txResult.invoice.invoice_number} — ${env.appName}`,
-      message: `Halo ${txResult.clientInfo.name},\n\nPembayaran untuk invoice ${txResult.invoice.invoice_number} (${txResult.invoice.description}) sebesar ${formatIDR(txResult.invoice.amount)} telah diverifikasi LUNAS melalui Midtrans.${nextPaymentText}\nBukti pembayaran PDF tersedia di halaman Profil Anda: ${env.frontendUrl}/profil?tab=tagihan`,
-      whatsappMessage: `[${env.appName}] Pembayaran ${txResult.invoice.invoice_number} (${formatIDR(txResult.invoice.amount)}) LUNAS via Midtrans.${nextPaymentText} Pantau proyek di ${env.frontendUrl}/profil`,
+      message: `Halo ${txResult.clientInfo.name},\n\nPembayaran untuk invoice ${txResult.invoice.invoice_number} (${txResult.invoice.description}) sebesar ${formatIDR(txResult.invoice.amount)} telah diverifikasi LUNAS melalui Midtrans.${nextPaymentText}\nUnduh bukti pembayaran PDF resmi Anda di:\n${payUrl}`,
+      whatsappMessage: `[${env.appName}] Pembayaran ${txResult.invoice.invoice_number} (${formatIDR(txResult.invoice.amount)}) LUNAS via Midtrans.${nextPaymentText} Unduh kwitansi PDF: ${payUrl}`,
       eventType: 'invoice_paid',
-      metadata: { invoiceId: txResult.invoice.id, orderId },
+      metadata: { invoiceId: txResult.invoice.id, orderId, payUrl },
     });
+    if (txResult.projectCompleted) {
+      await notifyUser({
+        user: txResult.clientInfo,
+        subject: `Proyek Selesai: ${txResult.project.title}`,
+        message: `Halo ${txResult.clientInfo.name}, proyek "${txResult.project.title}" telah selesai. Seluruh tahap disetujui dan pembayaran inti telah lunas. Terima kasih atas kepercayaan Anda!`,
+        eventType: 'project_completed',
+        metadata: { projectId: txResult.project.id },
+      });
+    }
 
     await recordAuditLog({
       userId: txResult.clientInfo.id,

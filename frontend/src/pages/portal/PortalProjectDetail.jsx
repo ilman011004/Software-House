@@ -5,6 +5,7 @@ import { api } from '../../lib/api';
 import { formatDateID, formatIDR, INVOICE_TYPE_LABELS } from '../../lib/format';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { PaymentScheduleCard } from '../../components/ui/PaymentScheduleCard';
+import { MidtransCheckoutModal } from '../../components/midtrans/MidtransCheckoutModal';
 import { DocumentHead } from '../../components/seo/DocumentHead';
 
 /**
@@ -28,6 +29,8 @@ export function PortalProjectDetail() {
   // Post-handover rating form (F-22)
   const [rating, setRating] = useState(5);
   const [quote, setQuote] = useState('');
+  const [payingData, setPayingData] = useState(null);
+  const [modalOpen, setModalOpen] = useState(false);
 
   const load = useCallback(() => {
     api
@@ -35,6 +38,18 @@ export function PortalProjectDetail() {
       .then(setData)
       .catch((e) => setError(e.message));
   }, [id]);
+
+  const handlePayInvoice = async (invoiceId) => {
+    setError('');
+    try {
+      const res = await api.post(`/api/billing/invoices/${invoiceId}/pay`);
+      setPayingData(res);
+      setModalOpen(true);
+    } catch (err) {
+      setError(err.message);
+      load();
+    }
+  };
 
   useEffect(() => {
     load();
@@ -93,6 +108,8 @@ export function PortalProjectDetail() {
   }
 
   const { project, milestones, files, contracts, invoices, paymentPlan, testimonial } = data;
+  const awaitingApprovalMs = milestones.filter((m) => m.status === 'menunggu_persetujuan');
+  const unpaidInvoice = invoices.find((inv) => ['belum_dibayar', 'menunggu_pembayaran'].includes(inv.status));
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8 space-y-6">
@@ -104,6 +121,45 @@ export function PortalProjectDetail() {
 
       {msg && <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">{msg}</div>}
       {error && <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">{error}</div>}
+
+      {/* Kartu Tindakan Prioritas Klien (langsung jelas apa yang perlu dilakukan) */}
+      {(awaitingApprovalMs.length > 0 || unpaidInvoice) && (
+        <div className="rounded-2xl border border-brand-300 bg-[#FAF7F2] p-5 shadow-sm">
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+            <div className="space-y-1">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-brand-700">Langkah Berikutnya untuk Anda</p>
+              {awaitingApprovalMs.length > 0 ? (
+                <>
+                  <p className="text-sm font-extrabold text-[#1F1610]">
+                    {awaitingApprovalMs.length} tahap hasil pengerjaan siap Anda periksa &amp; setujui
+                  </p>
+                  <p className="text-xs text-slate-600">
+                    Cek tahap <strong>"{awaitingApprovalMs[0].title}"</strong> di bawah, lalu klik <strong>Setujui Tahap Ini</strong> atau <strong>Minta Revisi</strong>.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="text-sm font-extrabold text-[#1F1610]">
+                    Tagihan {INVOICE_TYPE_LABELS[unpaidInvoice.invoice_type] || unpaidInvoice.invoice_type} siap dibayar ({formatIDR(unpaidInvoice.amount)})
+                  </p>
+                  <p className="text-xs text-slate-600">
+                    Batas pembayaran: <strong>{formatDateID(unpaidInvoice.due_date)}</strong> • Pembayaran aman via Midtrans (QRIS, VA, E-Wallet, Kartu).
+                  </p>
+                </>
+              )}
+            </div>
+            {unpaidInvoice && (
+              <button
+                type="button"
+                onClick={() => handlePayInvoice(unpaidInvoice.id)}
+                className="btn-primary shrink-0 px-5 py-2.5 text-xs"
+              >
+                <CreditCard className="h-4 w-4" /> Bayar via Midtrans
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Onboarding Panduan Langkah Selanjutnya setelah Checkout / DP Lunas */}
       {(isNewlyPaid || (project.status === 'berjalan' && project.progress_percent <= 15)) && (
@@ -142,7 +198,7 @@ export function PortalProjectDetail() {
           </div>
           <div>
             <p className="text-slate-500">Project Manager</p>
-            <p className="mt-0.5 font-bold text-slate-900">{project.pm_name || 'Tim PM KarsaKode'}</p>
+            <p className="mt-0.5 font-bold text-slate-900">{project.pm_name || 'Tim PM UlinOde'}</p>
           </div>
           <div>
             <p className="text-slate-500">Mulai — Target Selesai</p>
@@ -247,6 +303,7 @@ export function PortalProjectDetail() {
           projectCode={project.project_code}
           projectTitle="Jadwal Pembayaran & Kapan Harus Bayar Selanjutnya"
           paymentPlan={paymentPlan}
+          onPayInvoice={handlePayInvoice}
           compact
         />
       )}
@@ -322,13 +379,24 @@ export function PortalProjectDetail() {
                   <StatusBadge status={inv.status} />
                 </div>
                 <p className="mt-1 text-xs text-slate-600">{INVOICE_TYPE_LABELS[inv.invoice_type]} — {inv.description}</p>
-                <div className="mt-2 flex items-center justify-between">
+                <div className="mt-2 flex items-center justify-between gap-2">
                   <span className="tabular-nums text-sm font-extrabold text-slate-900">{formatIDR(inv.amount)}</span>
-                  {['belum_dibayar', 'menunggu_pembayaran'].includes(inv.status) && (
-                    <Link to="/profil?tab=tagihan" className="inline-flex items-center gap-1 text-xs font-bold text-brand-700 hover:underline">
-                      <CreditCard className="h-3.5 w-3.5" /> Bayar via Midtrans
-                    </Link>
-                  )}
+                  {['belum_dibayar', 'menunggu_pembayaran'].includes(inv.status) ? (
+                    <button
+                      type="button"
+                      onClick={() => handlePayInvoice(inv.id)}
+                      className="btn-primary px-3.5 py-1.5 text-xs"
+                    >
+                      <CreditCard className="h-3.5 w-3.5" /> Bayar Sekarang
+                    </button>
+                  ) : inv.status === 'lunas' ? (
+                    <a
+                      href={`/api/billing/invoices/${inv.id}/receipt`}
+                      className="btn-secondary px-3 py-1.5 text-xs"
+                    >
+                      <Download className="h-3.5 w-3.5" /> Kwitansi PDF
+                    </a>
+                  ) : null}
                 </div>
               </div>
             ))}
@@ -368,7 +436,7 @@ export function PortalProjectDetail() {
                 required
                 rows={3}
                 className="input-field"
-                placeholder="Bagaimana pengalaman Anda bekerja sama dengan tim KarsaKode Studio?"
+                placeholder="Bagaimana pengalaman Anda bekerja sama dengan tim UlinOde?"
                 value={quote}
                 onChange={(e) => setQuote(e.target.value)}
               />
@@ -377,6 +445,13 @@ export function PortalProjectDetail() {
           )}
         </div>
       )}
+      <MidtransCheckoutModal
+        isOpen={modalOpen}
+        onClose={() => setModalOpen(false)}
+        invoice={payingData?.invoice}
+        midtrans={payingData?.midtrans}
+        onPaymentSuccess={load}
+      />
     </div>
   );
 }

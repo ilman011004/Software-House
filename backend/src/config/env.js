@@ -16,7 +16,7 @@ export const env = {
     return process.env.NODE_ENV === 'production';
   },
   port: Number(process.env.PORT || 4000),
-  appName: process.env.APP_NAME || 'KarsaKode Studio',
+  appName: process.env.APP_NAME || 'UlinOde',
   companyLegalName: process.env.COMPANY_LEGAL_NAME || 'PT KarsaKode Teknologi Nusantara',
   companyAddress: process.env.COMPANY_ADDRESS || 'Jl. Jend. Sudirman Kav. 52-53, Jakarta Selatan 12190',
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:5173',
@@ -60,6 +60,9 @@ export const env = {
         ? 'https://app.midtrans.com/snap/v1/transactions'
         : 'https://app.sandbox.midtrans.com/snap/v1/transactions';
     },
+    get apiBaseUrl() {
+      return this.isProduction ? 'https://api.midtrans.com' : 'https://api.sandbox.midtrans.com';
+    },
     get snapJsUrl() {
       return this.isProduction
         ? 'https://app.midtrans.com/snap/snap.js'
@@ -72,13 +75,13 @@ export const env = {
     port: Number(process.env.SMTP_PORT || 587),
     user: process.env.SMTP_USER || '',
     pass: process.env.SMTP_PASS || '',
-    from: process.env.SMTP_FROM || 'KarsaKode Studio <halo@karsakode.id>',
+    from: process.env.SMTP_FROM || 'UlinOde <halo@karsakode.id>',
   },
 
   whatsapp: {
     apiUrl: process.env.WHATSAPP_API_URL || '',
     apiToken: process.env.WHATSAPP_API_TOKEN || '',
-    adminPhone: process.env.WHATSAPP_ADMIN_PHONE || '6281234567890',
+    adminPhone: process.env.WHATSAPP_ADMIN_PHONE || '6285349994825',
   },
 
   alertWebhookUrl: process.env.ALERT_WEBHOOK_URL || '',

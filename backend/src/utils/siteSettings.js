@@ -17,7 +17,7 @@ export function getDefaultSiteSettings() {
     email: 'halo@karsakode.id',
     sales_email: 'sales@karsakode.id',
     whatsapp_number: env.whatsapp.adminPhone,
-    phone_display: '+62 812-3456-7890',
+    phone_display: '+62 853-4999-4825',
     address: env.companyAddress,
     business_hours: 'Senin–Jumat, 09.00–18.00 WIB',
     referral_commission_percent: 10,

@@ -88,13 +88,14 @@ export async function runRecurringMaintenanceBilling() {
       const inv = inserted.rows[0];
       createdInvoices.push(inv);
 
+      const payUrl = inv.public_token ? `${env.frontendUrl}/bayar/${inv.public_token}` : `${env.frontendUrl}/`;
       await notifyUser({
         user: { id: row.client_id, email: row.client_email, phone: row.client_phone },
         subject: `Tagihan Pemeliharaan Bulanan ${inv.invoice_number} — ${site.brand_name}`,
-        message: `Halo ${row.client_name},\n\nTagihan pemeliharaan bulanan untuk "${row.project_title}" periode ${periodLabel} sebesar ${formatIDR(amount)} telah diterbitkan.\nJatuh tempo: ${dueDate.toLocaleDateString('id-ID')}.\nBayar mudah lewat Midtrans di halaman Profil Anda: ${env.frontendUrl}/profil?tab=tagihan`,
-        whatsappMessage: `[${site.brand_name}] Halo ${row.client_name}, tagihan pemeliharaan ${periodLabel} (${inv.invoice_number}) sebesar ${formatIDR(amount)} sudah terbit. Silakan cek di ${env.frontendUrl}/profil?tab=tagihan`,
+        message: `Halo ${row.client_name},\n\nTagihan pemeliharaan bulanan untuk "${row.project_title}" periode ${periodLabel} sebesar ${formatIDR(amount)} telah diterbitkan.\nJatuh tempo: ${dueDate.toLocaleDateString('id-ID')}.\nBayar langsung tanpa login di:\n${payUrl}`,
+        whatsappMessage: `[${site.brand_name}] Halo ${row.client_name}, tagihan pemeliharaan ${periodLabel} (${inv.invoice_number}) sebesar ${formatIDR(amount)} sudah terbit. Bayar langsung di: ${payUrl}`,
         eventType: 'recurring_maintenance_invoice_issued',
-        metadata: { invoiceId: inv.id, projectId: row.project_id, period: periodLabel },
+        metadata: { invoiceId: inv.id, projectId: row.project_id, period: periodLabel, payUrl },
       });
     }
 

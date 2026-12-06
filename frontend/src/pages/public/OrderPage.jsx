@@ -7,16 +7,17 @@ import {
   CheckCircle2,
   Upload,
   ShieldCheck,
-  ArrowRight,
   ArrowLeft,
   Loader2,
-  UserCheck,
   CalendarClock,
   Wallet,
+  MessageCircle,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { formatIDR } from '../../lib/format';
-import { useAuth } from '../../context/AuthContext';
+import { useSite } from '../../context/SiteContext';
 import { useToast } from '../../context/ToastContext';
 import { DocumentHead } from '../../components/seo/DocumentHead';
 import { EditorialWaveBackdrop } from '../../components/motion/EditorialWaveBackdrop';
@@ -37,14 +38,44 @@ const SUBTYPES = {
   maintenance: [{ value: 'default', label: 'Pemeliharaan & Cloud Hosting Bulanan' }],
 };
 
+function buildOrderWhatsAppMessage({ brandName, lead, selectedPkg, estimate }) {
+  const priceText = selectedPkg
+    ? formatIDR(selectedPkg.price)
+    : estimate?.minPrice
+      ? `${formatIDR(estimate.minPrice)} – ${formatIDR(estimate.maxPrice)}`
+      : '-';
+  const paymentLabel = lead.payment_preference === 'lunas' ? 'Bayar Langsung Lunas (100%)' : 'Bayar DP Dulu (Bertahap)';
+  const lines = [
+    `Halo *${brandName}*, saya baru mengajukan pesanan lewat website:`,
+    '',
+    `*Kode Pesanan:* ${lead.lead_code}`,
+    `*Nama:* ${lead.name}`,
+    lead.company_name ? `*Usaha / PT:* ${lead.company_name}` : null,
+    `*WhatsApp:* ${lead.phone}`,
+    lead.email ? `*Email:* ${lead.email}` : null,
+    `*Pesanan:* ${lead.project_title}`,
+    `*Estimasi Harga:* ${priceText}`,
+    `*Pilihan Bayar:* ${paymentLabel}`,
+    lead.desired_domain ? `*Domain:* ${lead.desired_domain}` : null,
+    lead.target_deadline ? `*Target Waktu:* ${lead.target_deadline}` : null,
+    '',
+    `*Detail Kebutuhan:*`,
+    lead.requirements,
+    '',
+    'Mohon info langkah selanjutnya ya, terima kasih!',
+  ].filter((line) => line !== null);
+
+  return lines.join('\n');
+}
+
 /**
- * Halaman Pemesanan Terpadu (Isi Biodata Usaha/PT Dulu — TIDAK Langsung Ditagih Bayar!)
- * Dipakai untuk semua paket (/pesan/:slug) maupun pemesanan custom (/pesan).
+ * Halaman Pemesanan Cepat Tanpa Login:
+ * Pengunjung isi kebutuhan singkat + pilih DP/Lunas -> data tercatat di Dasbor Admin -> otomatis lanjut ke WhatsApp!
  */
 export function OrderPage() {
   const { slug } = useParams();
   const [searchParams] = useSearchParams();
-  const { user } = useAuth();
+  const { settings } = useSite();
   const toast = useToast();
 
   const initialCat = searchParams.get('kategori') || 'website';
@@ -55,17 +86,18 @@ export function OrderPage() {
   const [file, setFile] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [submittedData, setSubmittedData] = useState(null);
+  const [copiedSummary, setCopiedSummary] = useState(false);
   const [error, setError] = useState('');
 
   const [form, setForm] = useState({
-    name: user?.name || '',
-    email: user?.email || '',
-    phone: user?.phone || '',
-    company_name: user?.company_name || '',
+    name: '',
+    email: '',
+    phone: '',
+    company_name: '',
     business_field: '',
     city: '',
     desired_domain: '',
-    persona: user?.persona && user.persona !== 'internal' ? user.persona : 'umkm',
+    persona: 'umkm',
     service_category: ['website', 'mobile', 'custom_system', 'uiux', 'maintenance'].includes(initialCat) ? initialCat : 'website',
     sub_type: SUBTYPES[initialCat]?.[0]?.value || 'company_profile',
     urgency: 'standar',
@@ -78,18 +110,6 @@ export function OrderPage() {
     referral_code_used: '',
     pdp_consent: true,
   });
-
-  useEffect(() => {
-    if (user) {
-      setForm((prev) => ({
-        ...prev,
-        name: prev.name || user.name || '',
-        email: prev.email || user.email || '',
-        phone: prev.phone || user.phone || '',
-        company_name: prev.company_name || user.company_name || '',
-      }));
-    }
-  }, [user]);
 
   useEffect(() => {
     api.get('/api/leads/estimator-options').then((d) => setFeatureOptions(d.features || []));
@@ -164,7 +184,7 @@ export function OrderPage() {
     e.preventDefault();
     setError('');
     if (!form.pdp_consent) {
-      setError('Mohon centang persetujuan privasi data sesuai UU PDP No. 27/2022.');
+      setError('Mohon centang persetujuan privasi data terlebih dahulu.');
       return;
     }
     setSubmitting(true);
@@ -177,8 +197,20 @@ export function OrderPage() {
       if (file) fd.append('attachment', file);
 
       const res = await api.upload('/api/leads/brief', fd);
-      setSubmittedData(res);
-      toast.success('Pesanan & biodata perusahaan berhasil dikirim!');
+      const waText = buildOrderWhatsAppMessage({
+        brandName: settings.brand_name,
+        lead: res.lead,
+        selectedPkg,
+        estimate: res.estimate,
+      });
+      const digits = String(settings.whatsapp_number || '6285349994825').replace(/[^0-9]/g, '').replace(/^0/, '62');
+      const waUrl = `https://wa.me/${digits}?text=${encodeURIComponent(waText)}`;
+
+      setSubmittedData({ ...res, waText, waUrl });
+      toast.success('Pesanan tercatat! Membuka WhatsApp untuk lanjut diskusi...');
+
+      // Langsung arahkan ke WhatsApp agar user tidak perlu bolak-balik web
+      window.open(waUrl, '_blank', 'noopener,noreferrer');
     } catch (err) {
       setError(err.message);
       toast.error(err.message);
@@ -187,41 +219,54 @@ export function OrderPage() {
     }
   };
 
-  // Halaman Konfirmasi Setelah Isi Biodata & Kirim Pesanan (1 pintu pembayaran lewat Penawaran — anti bayar dobel!)
+  // Layar Konfirmasi + Tombol Utama Lanjut WhatsApp
   if (submittedData) {
+    const copySummary = () => {
+      navigator.clipboard?.writeText(submittedData.waText);
+      setCopiedSummary(true);
+      toast.success('Ringkasan pesanan disalin!');
+      setTimeout(() => setCopiedSummary(false), 1800);
+    };
+
     return (
       <section className="mx-auto max-w-2xl px-4 py-14 sm:px-6">
         <motion.div
-          initial={{ opacity: 0, scale: 0.95, y: 16 }}
+          initial={{ opacity: 0, scale: 0.96, y: 14 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          transition={{ duration: 0.45, ease: EASE_PREMIUM }}
+          transition={{ duration: 0.4, ease: EASE_PREMIUM }}
           className="card p-6 sm:p-8 text-center"
         >
           <CheckCircle2 className="mx-auto h-14 w-14 text-emerald-600" />
-          <p className="mt-3 font-mono text-xs font-bold text-brand-700">KODE PESANAN: {submittedData.lead.lead_code}</p>
-          <h1 className="mt-2 text-2xl font-extrabold text-slate-900">Biodata &amp; Pesanan Berhasil Dikirim!</h1>
+          <p className="mt-3 font-mono text-xs font-bold text-brand-700">
+            KODE PESANAN: {submittedData.lead.lead_code}
+          </p>
+          <h1 className="mt-2 text-2xl font-extrabold text-[#1F1610]">
+            Pesanan Anda Sudah Tercatat!
+          </h1>
           <p className="mt-2 text-sm leading-relaxed text-slate-600">
-            Terima kasih, <strong>{submittedData.lead.name}</strong> ({submittedData.lead.company_name}). Data usaha &amp; kebutuhan Anda sudah masuk ke tim kami. Anda <strong>belum perlu membayar apa pun sekarang</strong> — pembayaran hanya dilakukan satu kali setelah tim kami mengirim penawaran resmi dan Anda menyetujuinya di halaman Profil.
+            Terima kasih, <strong>{submittedData.lead.name}</strong>. Detail kebutuhan Anda sudah masuk ke sistem kami — silakan lanjutkan diskusi, kesepakatan harga, dan pembaruan progres langsung lewat <strong>WhatsApp</strong> tanpa perlu bolak-balik website.
           </p>
 
-          <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-5 text-left text-xs space-y-2">
-            <div className="flex justify-between">
-              <span className="text-slate-500">Nama PT / Usaha</span>
-              <span className="font-bold text-slate-900">{submittedData.lead.company_name}</span>
-            </div>
-            <div className="flex justify-between">
+          <div className="mt-6 rounded-2xl border border-slate-200 bg-[#FAF7F2] p-5 text-left text-xs space-y-2">
+            <div className="flex justify-between gap-2">
               <span className="text-slate-500">Pesanan</span>
-              <span className="font-bold text-slate-900">{submittedData.lead.project_title}</span>
+              <span className="font-bold text-[#1F1610] text-right">{submittedData.lead.project_title}</span>
             </div>
-            <div className="flex justify-between">
+            {submittedData.lead.company_name && (
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500">Usaha / PT</span>
+                <span className="font-bold text-[#1F1610]">{submittedData.lead.company_name}</span>
+              </div>
+            )}
+            <div className="flex justify-between gap-2">
               <span className="text-slate-500">Pilihan Pembayaran</span>
-              <span className="font-bold text-slate-900">
+              <span className="font-bold text-[#1F1610]">
                 {submittedData.lead.payment_preference === 'lunas'
                   ? 'Bayar Langsung Lunas (100%)'
                   : 'Bayar DP Dulu (Bertahap)'}
               </span>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-2">
               <span className="text-slate-500">Estimasi Harga</span>
               <span className="tabular-nums font-extrabold text-brand-700">
                 {selectedPkg
@@ -231,25 +276,27 @@ export function OrderPage() {
             </div>
           </div>
 
-          {submittedData.lead.payment_preference !== 'lunas' && (
-            <div className="mt-4 rounded-xl border border-brand-200 bg-[#FAF7F2] p-4 text-left text-xs text-slate-700">
-              <p className="flex items-center gap-1.5 font-extrabold text-[#1F1610]">
-                <CalendarClock className="h-4 w-4 text-brand-700" /> Perkiraan Jadwal Pembayaran Bertahap (DP):
-              </p>
-              <ul className="mt-2 list-disc space-y-1 pl-5">
-                <li><strong>Tahap 1 (DP 40%):</strong> Dibayar di awal setelah Anda menyetujui penawaran resmi agar pengerjaan dimulai.</li>
-                <li><strong>Tahap 2 (Termin 40%):</strong> Dibayar setelah tahap pengerjaan fitur inti selesai &amp; Anda setujui.</li>
-                <li><strong>Tahap 3 (Pelunasan 20%):</strong> Dibayar saat tahap review akhir sebelum Go-Live &amp; serah terima penuh.</li>
-              </ul>
-            </div>
-          )}
-
           <div className="mt-6 flex flex-col gap-3">
-            <Link to="/profil" className="btn-primary w-full py-3">
-              Pantau Status Pesanan di Profil Saya <ArrowRight className="h-4 w-4" />
-            </Link>
+            <a
+              href={submittedData.waUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-emerald-600 px-6 py-3.5 text-sm font-bold text-white shadow-md transition hover:bg-emerald-700"
+            >
+              <MessageCircle className="h-5 w-5" />
+              Lanjut Chat WhatsApp Sekarang
+            </a>
 
-            <Link to="/" className="text-xs font-semibold text-slate-500 hover:text-slate-800 mt-1">
+            <button
+              type="button"
+              onClick={copySummary}
+              className="btn-secondary w-full py-2.5 text-xs"
+            >
+              {copiedSummary ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+              {copiedSummary ? 'Ringkasan Tersalin!' : 'Salin Ringkasan Pesanan'}
+            </button>
+
+            <Link to="/" className="mt-1 text-xs font-semibold text-slate-500 hover:text-slate-800">
               Kembali ke Beranda
             </Link>
           </div>
@@ -261,8 +308,8 @@ export function OrderPage() {
   return (
     <>
       <DocumentHead
-        title={selectedPkg ? `Pesan ${selectedPkg.name}` : 'Form Pemesanan & Biodata Usaha'}
-        description="Isi biodata perusahaan/usaha dan kebutuhan website atau aplikasi Anda. Gratis konsultasi & estimasi harga sebelum melakukan pembayaran."
+        title={selectedPkg ? `Pesan ${selectedPkg.name}` : 'Pesan Website & Aplikasi'}
+        description="Isi kebutuhan singkat website atau aplikasi Anda tanpa perlu login, lalu langsung lanjut diskusi bersama tim kami via WhatsApp."
       />
 
       <section className="relative overflow-hidden border-b border-slate-200/80 bg-[#FAF7F2] py-12">
@@ -272,86 +319,86 @@ export function OrderPage() {
             <ArrowLeft className="h-3.5 w-3.5" /> Kembali ke Paket &amp; Harga
           </Link>
           <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-[#1F1610] sm:text-4xl">
-            {selectedPkg ? `Form Pemesanan: ${selectedPkg.name}` : 'Form Pemesanan Website & Aplikasi'}
+            {selectedPkg ? `Pesan ${selectedPkg.name}` : 'Pesan Website & Aplikasi'}
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-slate-600">
-            Isi biodata usaha/PT dan kebutuhan Anda terlebih dahulu. <strong className="text-brand-800">Tidak langsung bayar</strong> — setelah data terkirim, Anda dapat memantau penawaran, konfirmasi tim, dan pembayaran di halaman <strong className="text-[#1F1610]">Profil Anda</strong>.
+            <strong>Tanpa perlu daftar akun.</strong> Cukup isi kebutuhan singkat di bawah, lalu Anda langsung tersambung ke <strong>WhatsApp</strong> tim kami untuk diskusi, kesepakatan, dan update pengerjaan.
           </p>
+
+          {/* Indikator 2 Langkah Super Ringkas */}
+          <div className="mt-6 grid max-w-xl grid-cols-2 gap-2.5 text-xs">
+            <div className="flex items-center gap-2 rounded-xl border border-brand-700 bg-brand-700 px-3.5 py-2.5 font-bold text-white shadow-sm">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white text-[11px] font-extrabold text-brand-700">
+                1
+              </span>
+              <span>Isi Kebutuhan Singkat</span>
+            </div>
+            <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-white/90 px-3.5 py-2.5 font-bold text-emerald-800">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[11px] font-extrabold text-emerald-800">
+                2
+              </span>
+              <span>Lanjut Diskusi &amp; Proses di WA</span>
+            </div>
+          </div>
         </div>
       </section>
 
       <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-        {user && (
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.35, ease: EASE_PREMIUM }}
-            className="mb-6 flex flex-col justify-between gap-2 rounded-2xl border border-brand-200 bg-brand-50/70 px-4 py-3.5 sm:flex-row sm:items-center"
-          >
-            <div className="flex items-center gap-3 text-xs text-brand-950">
-              <UserCheck className="h-5 w-5 shrink-0 text-brand-700" />
-              <span>
-                Memesan sebagai <strong>{user.name}</strong> ({user.email}) — penawaran resmi &amp; progres pengerjaan akan otomatis masuk ke <strong>Profil Anda</strong>.
-              </span>
-            </div>
-            <Link to="/profil" className="shrink-0 text-xs font-bold text-brand-700 hover:underline">
-              Lihat Profil Saya →
-            </Link>
-          </motion.div>
-        )}
-
         <div className="grid items-start gap-8 lg:grid-cols-12">
           <form onSubmit={handleSubmitOrder} className="card space-y-6 p-6 sm:p-8 lg:col-span-8">
-            {/* Step 1: Biodata Pemesan & PT / Usaha */}
+            {/* Step 1: Data Singkat */}
             <div>
               <div className="flex items-center gap-2 text-brand-700">
                 <Building2 className="h-5 w-5" />
-                <h2 className="text-base font-extrabold text-slate-900">1. Biodata Pemesan &amp; Nama PT / Usaha</h2>
+                <h2 className="text-base font-extrabold text-slate-900">1. Data Kontak Anda</h2>
               </div>
 
               <div className="mt-4 grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="label-field">Nama Lengkap PIC / Pemilik *</label>
-                  <input required className="input-field" placeholder="Nama lengkap Anda" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
-                </div>
-                <div>
-                  <label className="label-field">Nama PT / CV / Nama Usaha *</label>
-                  <input required className="input-field" placeholder="Contoh: PT Maju Bersama / Kopi Nusantara" value={form.company_name} onChange={(e) => setForm((f) => ({ ...f, company_name: e.target.value }))} />
+                  <label className="label-field">Nama Lengkap *</label>
+                  <input
+                    required
+                    className="input-field"
+                    placeholder="Nama Anda"
+                    value={form.name}
+                    onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                  />
                 </div>
                 <div>
                   <label className="label-field">Nomor WhatsApp Aktif *</label>
-                  <input required className="input-field" placeholder="0812xxxx / 62812xxxx" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} />
+                  <input
+                    required
+                    className="input-field"
+                    placeholder="0812xxxx"
+                    value={form.phone}
+                    onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
+                  />
                 </div>
                 <div>
-                  <label className="label-field">Email Aktif *</label>
-                  <input required type="email" className="input-field" placeholder="nama@perusahaan.id" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
+                  <label className="label-field">Nama Usaha / Perusahaan (Opsional)</label>
+                  <input
+                    className="input-field"
+                    placeholder="Contoh: Kopi Nusantara"
+                    value={form.company_name}
+                    onChange={(e) => setForm((f) => ({ ...f, company_name: e.target.value }))}
+                  />
                 </div>
                 <div>
-                  <label className="label-field">Skala / Jenis Usaha *</label>
-                  <select className="input-field" value={form.persona} onChange={(e) => setForm((f) => ({ ...f, persona: e.target.value }))}>
-                    <option value="umkm">UMKM / Toko / Jasa Lokal</option>
-                    <option value="startup">Startup / Produk Digital</option>
-                    <option value="enterprise">Perusahaan (PT/CV) / Instansi</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="label-field">Bidang Usaha</label>
-                  <input className="input-field" placeholder="Contoh: Kuliner, Konstruksi, Klinik, Logistik" value={form.business_field} onChange={(e) => setForm((f) => ({ ...f, business_field: e.target.value }))} />
-                </div>
-                <div>
-                  <label className="label-field">Kota / Lokasi Usaha</label>
-                  <input className="input-field" placeholder="Contoh: Jakarta Selatan / Bandung" value={form.city} onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))} />
-                </div>
-                <div>
-                  <label className="label-field">Nama Domain Diinginkan (Opsional)</label>
-                  <input className="input-field" placeholder="Contoh: majubersama.co.id" value={form.desired_domain} onChange={(e) => setForm((f) => ({ ...f, desired_domain: e.target.value }))} />
+                  <label className="label-field">Email (Opsional — untuk dokumen PDF)</label>
+                  <input
+                    type="email"
+                    className="input-field"
+                    placeholder="nama@perusahaan.id"
+                    value={form.email}
+                    onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+                  />
                 </div>
               </div>
             </div>
 
-            {/* Step 2: Detail Layanan & Kebutuhan */}
+            {/* Step 2: Kebutuhan & Cara Bayar */}
             <div className="border-t border-slate-100 pt-6">
-              <h2 className="text-base font-extrabold text-slate-900">2. Detail Kebutuhan Website / Aplikasi</h2>
+              <h2 className="text-base font-extrabold text-slate-900">2. Detail Kebutuhan &amp; Pembayaran</h2>
 
               {!selectedPkg && (
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -393,71 +440,18 @@ export function OrderPage() {
                     required
                     rows={4}
                     className="input-field"
-                    placeholder="Jelaskan profil usaha singkat, halaman/fitur yang diinginkan, referensi website yang Anda sukai, atau target waktu tayang..."
+                    placeholder="Jelaskan singkat tentang usaha Anda, fitur yang diinginkan, atau contoh website referensi..."
                     value={form.requirements}
                     onChange={(e) => setForm((f) => ({ ...f, requirements: e.target.value }))}
                   />
                 </div>
 
-                {!selectedPkg && (
-                  <div>
-                    <p className="label-field">Fitur Tambahan (Opsional)</p>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      {featureOptions.map((feat) => {
-                        const checked = form.features_selected.includes(feat.key);
-                        return (
-                          <label
-                            key={feat.key}
-                            className={`flex cursor-pointer items-start gap-2 rounded-xl border p-2.5 text-xs ${
-                              checked ? 'border-brand-600 bg-brand-50/70' : 'border-slate-200 hover:bg-slate-50'
-                            }`}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => toggleFeature(feat.key)}
-                              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-700"
-                            />
-                            <div>
-                              <p className="font-semibold text-slate-900">{feat.label}</p>
-                              <p className="tabular-nums text-[11px] text-slate-500">+{formatIDR(feat.min)}</p>
-                            </div>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className="label-field">Target Waktu Selesai (Opsional)</label>
-                    <input className="input-field" placeholder="Contoh: 2 minggu / bulan depan" value={form.target_deadline} onChange={(e) => setForm((f) => ({ ...f, target_deadline: e.target.value }))} />
-                  </div>
-                  <div>
-                    <label className="label-field">Kode Referral (Opsional)</label>
-                    <input className="input-field" placeholder="Jika direkomendasikan rekan" value={form.referral_code_used} onChange={(e) => setForm((f) => ({ ...f, referral_code_used: e.target.value }))} />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="label-field">Lampiran Logo / Company Profile / Dokumen (Opsional, maks 15 MB)</label>
-                  <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-xs text-slate-600 hover:bg-slate-100">
-                    <Upload className="h-4 w-4 text-brand-700" />
-                    <span className="truncate">{file ? file.name : 'Pilih file PDF, gambar, DOCX, atau ZIP...'}</span>
-                    <input type="file" className="hidden" onChange={(e) => setFile(e.target.files?.[0] || null)} />
-                  </label>
-                </div>
-
                 {/* Pilihan Skema Pembayaran (DP Dulu vs Langsung Lunas 100%) */}
-                <div className="border-t border-slate-100 pt-5">
+                <div className="pt-2">
                   <div className="flex items-center gap-2">
                     <Wallet className="h-4 w-4 text-brand-700" />
-                    <h3 className="text-sm font-extrabold text-slate-900">3. Pilihan Cara Pembayaran</h3>
+                    <h3 className="text-sm font-extrabold text-slate-900">Pilihan Cara Pembayaran</h3>
                   </div>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Pilih skema yang paling nyaman untuk Anda (pembayaran baru dilakukan setelah penawaran resmi disetujui).
-                  </p>
 
                   {(() => {
                     const basePrice = selectedPkg ? Number(selectedPkg.price) : Number(estimate?.minPrice || 0);
@@ -488,7 +482,7 @@ export function OrderPage() {
                               </p>
                             )}
                             <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
-                              Bayar DP di awal agar pengerjaan dimulai, sisanya dibayar bertahap sesuai progres milestone.
+                              Bayar bertahap sesuai progres — rincian jadwalnya dibahas langsung di WhatsApp.
                             </p>
                           </button>
 
@@ -513,7 +507,7 @@ export function OrderPage() {
                               </p>
                             )}
                             <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
-                              Praktis cukup 1x bayar penuh lewat Midtrans — tidak perlu memikirkan tagihan termin atau pelunasan lagi.
+                              Praktis 1x bayar penuh tanpa tagihan termin atau pelunasan lanjutan.
                             </p>
                           </button>
                         </div>
@@ -522,28 +516,76 @@ export function OrderPage() {
                           <div className="mt-3 rounded-xl border border-brand-200 bg-[#FAF7F2] p-4 text-xs text-slate-700">
                             <p className="flex items-center gap-1.5 font-extrabold text-[#1F1610]">
                               <CalendarClock className="h-4 w-4 text-brand-700" />
-                              Kalau Pilih DP, Kapan Harus Bayar Selanjutnya?
+                              Tahapan Pembayaran DP:
                             </p>
-                            <ol className="mt-2 space-y-1.5 pl-4 list-decimal">
-                              <li>
-                                <strong>Tahap 1 — DP 40% {basePrice > 0 ? `(${formatIDR(estDp)})` : ''}:</strong> Dibayar di awal (maks. 7 hari setelah penawaran disetujui) agar proyek langsung dimulai.
-                              </li>
-                              <li>
-                                <strong>Tahap 2 — Termin 40% {basePrice > 0 ? `(${formatIDR(estTermin)})` : ''}:</strong> Dibayar setelah fitur inti / desain &amp; pengembangan utama selesai dan Anda setujui.
-                              </li>
-                              <li>
-                                <strong>Tahap 3 — Pelunasan 20% {basePrice > 0 ? `(${formatIDR(estPelunasan)})` : ''}:</strong> Dibayar pada tahap review akhir sebelum Go-Live dan serah terima penuh.
-                              </li>
+                            <ol className="mt-1.5 list-decimal space-y-1 pl-4">
+                              <li><strong>DP 40% {basePrice > 0 ? `(${formatIDR(estDp)})` : ''}:</strong> Di awal kesepakatan.</li>
+                              <li><strong>Termin 40% {basePrice > 0 ? `(${formatIDR(estTermin)})` : ''}:</strong> Setelah fitur inti selesai dicek.</li>
+                              <li><strong>Pelunasan 20% {basePrice > 0 ? `(${formatIDR(estPelunasan)})` : ''}:</strong> Menjelang Go-Live &amp; serah terima.</li>
                             </ol>
-                            <p className="mt-2 text-[11px] text-slate-500">
-                              Tanggal pasti tiap tahap akan langsung muncul di Penawaran Resmi dan di tab <strong>Penawaran &amp; Tagihan</strong> akun Anda.
-                            </p>
                           </div>
                         )}
                       </>
                     );
                   })()}
                 </div>
+
+                <details className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                  <summary className="cursor-pointer text-xs font-bold text-slate-700">
+                    Tambah info opsional (domain, target waktu, fitur tambahan, lampiran)
+                  </summary>
+                  <div className="mt-4 space-y-4">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="label-field">Domain yang Diinginkan</label>
+                        <input className="input-field" placeholder="Contoh: usahasaya.co.id" value={form.desired_domain} onChange={(e) => setForm((f) => ({ ...f, desired_domain: e.target.value }))} />
+                      </div>
+                      <div>
+                        <label className="label-field">Target Waktu Selesai</label>
+                        <input className="input-field" placeholder="Contoh: 2 minggu / bulan depan" value={form.target_deadline} onChange={(e) => setForm((f) => ({ ...f, target_deadline: e.target.value }))} />
+                      </div>
+                    </div>
+
+                    {!selectedPkg && featureOptions.length > 0 && (
+                      <div>
+                        <p className="label-field">Fitur Tambahan</p>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          {featureOptions.map((feat) => {
+                            const checked = form.features_selected.includes(feat.key);
+                            return (
+                              <label
+                                key={feat.key}
+                                className={`flex cursor-pointer items-start gap-2 rounded-xl border bg-white p-2.5 text-xs ${
+                                  checked ? 'border-brand-600 bg-brand-50/70' : 'border-slate-200 hover:bg-slate-50'
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleFeature(feat.key)}
+                                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-700"
+                                />
+                                <div>
+                                  <p className="font-semibold text-slate-900">{feat.label}</p>
+                                  <p className="tabular-nums text-[11px] text-slate-500">+{formatIDR(feat.min)}</p>
+                                </div>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="label-field">Lampiran Logo / Dokumen (maks. 15 MB)</label>
+                      <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-white px-4 py-3 text-xs text-slate-600 hover:bg-slate-100">
+                        <Upload className="h-4 w-4 text-brand-700" />
+                        <span className="truncate">{file ? file.name : 'Pilih file PDF, gambar, DOCX, atau ZIP...'}</span>
+                        <input type="file" className="hidden" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+                      </label>
+                    </div>
+                  </div>
+                </details>
               </div>
 
               <label className="mt-5 flex items-start gap-2.5 text-xs text-slate-600">
@@ -554,19 +596,23 @@ export function OrderPage() {
                   className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-700"
                 />
                 <span>
-                  Saya menyetujui penyimpanan data perusahaan &amp; kontak untuk keperluan penawaran sesuai{' '}
-                  <Link to="/legal/privasi" className="font-semibold text-brand-700 underline">Kebijakan Privasi (UU PDP No. 27/2022)</Link>.
+                  Saya menyetujui penyimpanan data kontak untuk keperluan pesanan sesuai{' '}
+                  <Link to="/legal/privasi" className="font-semibold text-brand-700 underline">Kebijakan Privasi</Link>.
                 </span>
               </label>
 
               {error && <p className="mt-4 rounded-lg bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">{error}</p>}
 
-              <button type="submit" disabled={submitting} className="btn-primary mt-6 w-full py-3.5 text-base">
-                {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : <ArrowRight className="h-5 w-5" />}
-                Kirim Biodata &amp; Ajukan Pesanan
+              <button
+                type="submit"
+                disabled={submitting}
+                className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-emerald-600 px-6 py-3.5 text-base font-bold text-white shadow-md transition hover:bg-emerald-700 disabled:opacity-50"
+              >
+                {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : <MessageCircle className="h-5 w-5" />}
+                Kirim Pesanan &amp; Lanjut ke WhatsApp
               </button>
               <p className="mt-2 text-center text-xs text-slate-500">
-                Gratis pengajuan — pembayaran dilakukan belakangan setelah konfirmasi atau penawaran disetujui.
+                Gratis konsultasi — tidak langsung bayar. Diskusi dan update progres langsung lewat WhatsApp!
               </p>
             </div>
           </form>
@@ -600,9 +646,9 @@ export function OrderPage() {
                 <div className="bg-brand-700 px-5 py-4 text-white">
                   <div className="flex items-center gap-2">
                     <Calculator className="h-5 w-5" />
-                    <h3 className="text-sm font-bold">Estimasi Harga Otomatis</h3>
+                    <h3 className="text-sm font-bold">Estimasi Harga Awal</h3>
                   </div>
-                  <p className="mt-1 text-xs text-brand-100">Dihitung langsung dari kebutuhan Anda</p>
+                  <p className="mt-1 text-xs text-brand-100">Otomatis menyesuaikan kebutuhan Anda</p>
                 </div>
                 <div className="p-5">
                   {estimate && (
@@ -619,12 +665,12 @@ export function OrderPage() {
 
             <div className="card p-5 text-xs text-slate-600 space-y-2.5">
               <p className="flex items-center gap-2 font-bold text-slate-900">
-                <ShieldCheck className="h-4 w-4 text-emerald-600" /> Alur Pemesanan Aman:
+                <ShieldCheck className="h-4 w-4 text-emerald-600" /> Praktis Tanpa Ribet:
               </p>
               <ol className="list-decimal pl-4 space-y-1">
-                <li>Anda isi biodata usaha/PT &amp; kebutuhan di halaman ini.</li>
-                <li>Tim kami konfirmasi lewat WhatsApp &amp; kirim penawaran resmi.</li>
-                <li>Pembayaran Midtrans &amp; pantau progres semua ada di halaman <strong>Profil Anda</strong>.</li>
+                <li>Isi form singkat ini (tanpa login).</li>
+                <li>Otomatis terhubung ke <strong>WhatsApp</strong> tim kami dengan detail pesanan Anda.</li>
+                <li>Diskusi, kontrak PDF, dan update progres dikirim langsung lewat WhatsApp.</li>
               </ol>
             </div>
           </aside>

@@ -97,6 +97,8 @@ CREATE TABLE IF NOT EXISTS portfolios (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE portfolios ADD COLUMN IF NOT EXISTS live_url TEXT;
+
 CREATE INDEX IF NOT EXISTS idx_portfolios_category ON portfolios(category);
 
 -- 5. Blog & Artikel Edukasi (CMS + SEO)
@@ -119,6 +121,42 @@ CREATE TABLE IF NOT EXISTS blog_posts (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+UPDATE blog_posts
+SET content = $updated_content$
+Sebelum menunjuk vendor, gunakan daftar berikut sebagai bahan diskusi dengan tim IT dan legal Anda.
+
+### 1. Enkripsi & Hashing Modern
+
+Seluruh halaman wajib HTTPS dan kata sandi pengguna di-hash dengan bcrypt atau argon2.
+
+### 2. Kontrol Akses Ketat
+
+File proyek dan data pribadi hanya boleh diakses oleh pihak yang berwenang, serta akun admin dilengkapi autentikasi dua langkah (2FA).
+
+### 3. Persetujuan Eksplisit & Hak Hapus Data
+
+Formulir pendaftaran maupun brief harus mencatat stempel waktu persetujuan privasi, dan pengguna memiliki mekanisme penghapusan akun.
+
+### 4. Keamanan Transaksi Pembayaran
+
+Aplikasi tidak pernah menyimpan nomor kartu pelanggan; seluruh proses pembayaran diserahkan ke gerbang tersertifikasi seperti Midtrans dengan verifikasi tanda tangan webhook SHA-512.
+
+## Penutup
+
+Gunakan checklist ini sebagai bahan awal. Cocokkan kebutuhan dengan konteks sistem Anda dan tinjau bersama pihak yang berwenang.
+$updated_content$,
+    updated_at = NOW()
+WHERE slug = 'kepatuhan-uu-pdp-pada-sistem-internal-perusahaan'
+  AND content = $legacy_content$
+Sejak berlakunya UU Perlindungan Data Pribadi (UU PDP No. 27 Tahun 2022), perusahaan dan instansi di Indonesia wajib memastikan sistem internal yang dibangun vendor mematuhi prinsip keamanan data sejak tahap desain.
+
+### Checklist Keamanan Minimum Vendor Software House
+1. **Enkripsi & Hashing Modern**: Seluruh halaman wajib HTTPS dan kata sandi pengguna di-hash dengan bcrypt atau argon2.
+2. **Kontrol Akses Ketat**: File proyek dan data pribadi hanya boleh diakses oleh pihak yang berwenang, serta akun admin dilengkapi autentikasi dua langkah (2FA).
+3. **Persetujuan Eksplisit & Hak Hapus Data**: Formulir pendaftaran maupun brief harus mencatat stempel waktu persetujuan privasi, dan pengguna memiliki mekanisme penghapusan akun.
+4. **Keamanan Transaksi Pembayaran**: Aplikasi tidak pernah menyimpan nomor kartu pelanggan; seluruh proses pembayaran diserahkan ke gerbang tersertifikasi seperti Midtrans dengan verifikasi tanda tangan webhook SHA-512.
+$legacy_content$;
+
 -- 6. Leads & Formulir Brief Proyek (F-04, F-05, F-17)
 CREATE TABLE IF NOT EXISTS leads (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -140,13 +178,19 @@ CREATE TABLE IF NOT EXISTS leads (
   attachment_path TEXT,
   attachment_name VARCHAR(255),
   referral_code_used VARCHAR(32),
-  status VARCHAR(30) NOT NULL DEFAULT 'baru' CHECK (status IN ('baru', 'dihubungi', 'penawaran', 'menang', 'kalah')),
+  status VARCHAR(30) NOT NULL DEFAULT 'baru' CHECK (status IN ('baru', 'penawaran', 'menang', 'kalah', 'selesai')),
   assigned_to UUID REFERENCES users(id) ON DELETE SET NULL,
   internal_notes TEXT,
   pdp_consent_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE leads DROP CONSTRAINT IF EXISTS leads_status_check;
+UPDATE leads SET status = 'baru' WHERE status = 'dihubungi';
+ALTER TABLE leads
+  ADD CONSTRAINT leads_status_check
+  CHECK (status IN ('baru', 'penawaran', 'menang', 'kalah', 'selesai'));
 
 CREATE INDEX IF NOT EXISTS idx_leads_status ON leads(status);
 CREATE INDEX IF NOT EXISTS idx_leads_email ON leads(email);
@@ -416,7 +460,7 @@ CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at DESC)
 -- 20. Pengaturan Identitas Situs (Brand, Kontak, WhatsApp — editable dari CMS Admin tanpa coding)
 CREATE TABLE IF NOT EXISTS site_settings (
   id INT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
-  brand_name VARCHAR(120) NOT NULL DEFAULT 'KarsaKode Studio',
+  brand_name VARCHAR(120) NOT NULL DEFAULT 'UlinOde',
   legal_name VARCHAR(180) NOT NULL DEFAULT 'PT KarsaKode Teknologi Nusantara',
   tagline VARCHAR(200) NOT NULL DEFAULT 'Software House Indonesia',
   hero_badge VARCHAR(180) NOT NULL DEFAULT 'Software House Resmi Indonesia • Pembayaran Terverifikasi Midtrans',
@@ -424,8 +468,8 @@ CREATE TABLE IF NOT EXISTS site_settings (
   hero_subtitle TEXT NOT NULL DEFAULT 'Dari landing page UMKM hingga aplikasi mobile dan sistem ERP perusahaan — dikerjakan langsung oleh tim internal kami dengan harga transparan, kontrak PDF resmi, dan progres yang mudah dipantau langsung di akun Anda.',
   email VARCHAR(255) NOT NULL DEFAULT 'halo@karsakode.id',
   sales_email VARCHAR(255) NOT NULL DEFAULT 'sales@karsakode.id',
-  whatsapp_number VARCHAR(30) NOT NULL DEFAULT '6281234567890',
-  phone_display VARCHAR(40) NOT NULL DEFAULT '+62 812-3456-7890',
+  whatsapp_number VARCHAR(30) NOT NULL DEFAULT '6285349994825',
+  phone_display VARCHAR(40) NOT NULL DEFAULT '+62 853-4999-4825',
   address TEXT NOT NULL DEFAULT 'Jl. Jend. Sudirman Kav. 52-53, Jakarta Selatan 12190',
   business_hours VARCHAR(120) NOT NULL DEFAULT 'Senin–Jumat, 09.00–18.00 WIB',
   referral_commission_percent INT NOT NULL DEFAULT 10,
@@ -458,3 +502,38 @@ CREATE TABLE IF NOT EXISTS clients (
 );
 
 CREATE INDEX IF NOT EXISTS idx_clients_published ON clients(is_published, is_featured, sort_order);
+
+-- Link one order to at most one project; existing links are populated by the reviewed backfill.
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS lead_id UUID REFERENCES leads(id) ON DELETE SET NULL;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS client_company VARCHAR(180);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_projects_lead_id_unique
+  ON projects(lead_id) WHERE lead_id IS NOT NULL;
+
+-- Archived milestones remain available for audit and preserve file/ticket references.
+ALTER TABLE milestones ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+ALTER TABLE milestones ADD COLUMN IF NOT EXISTS archived_by UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE milestones ADD COLUMN IF NOT EXISTS archive_reason TEXT;
+
+CREATE TABLE IF NOT EXISTS milestone_status_history (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  milestone_id UUID REFERENCES milestones(id) ON DELETE SET NULL,
+  changed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  from_status VARCHAR(30),
+  to_status VARCHAR(30) NOT NULL,
+  change_source VARCHAR(20) NOT NULL CHECK (change_source IN ('admin', 'client', 'system')),
+  reason TEXT,
+  is_override BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_milestone_status_history_project
+  ON milestone_status_history(project_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_milestone_status_history_milestone
+  ON milestone_status_history(milestone_id, created_at DESC);
+
+-- Token tautan bayar publik per invoice (klien bisa bayar & unduh kwitansi tanpa login via WA)
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS public_token VARCHAR(120);
+UPDATE invoices SET public_token = encode(gen_random_bytes(18), 'hex') WHERE public_token IS NULL;
+ALTER TABLE invoices ALTER COLUMN public_token SET DEFAULT encode(gen_random_bytes(18), 'hex');
+CREATE UNIQUE INDEX IF NOT EXISTS idx_invoices_public_token ON invoices(public_token);

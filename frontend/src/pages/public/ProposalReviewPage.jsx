@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { CheckCircle2, FileText, CreditCard, MessageSquareWarning, Download, ShieldCheck, Loader2, CalendarClock, Wallet } from 'lucide-react';
+import { CheckCircle2, FileText, CreditCard, MessageSquareWarning, Download, ShieldCheck, Loader2, CalendarClock, Wallet, MessageCircle } from 'lucide-react';
 import { api } from '../../lib/api';
 import { formatDateID, formatIDR } from '../../lib/format';
 import { useAuth } from '../../context/AuthContext';
+import { useSite } from '../../context/SiteContext';
 import { StatusBadge } from '../../components/ui/StatusBadge';
+import { MidtransCheckoutModal } from '../../components/midtrans/MidtransCheckoutModal';
 import { DocumentHead } from '../../components/seo/DocumentHead';
 
 /**
@@ -14,6 +16,7 @@ import { DocumentHead } from '../../components/seo/DocumentHead';
 export function ProposalReviewPage() {
   const { token } = useParams();
   const { refreshUser } = useAuth();
+  const { settings } = useSite();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [signerName, setSignerName] = useState('');
@@ -23,6 +26,22 @@ export function ProposalReviewPage() {
   const [showRevisionForm, setShowRevisionForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [actionMessage, setActionMessage] = useState('');
+  const [payingData, setPayingData] = useState(null);
+  const [modalOpen, setModalOpen] = useState(false);
+
+  const handlePayDirect = async (invoice) => {
+    setError('');
+    try {
+      const endpoint = invoice?.public_token
+        ? `/api/billing/public/${invoice.public_token}/pay`
+        : `/api/billing/invoices/${invoice.id}/pay`;
+      const res = await api.post(endpoint);
+      setPayingData({ ...res, publicToken: invoice?.public_token || null });
+      setModalOpen(true);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
 
   const loadProposal = () => {
     api
@@ -105,7 +124,7 @@ export function ProposalReviewPage() {
 
   return (
     <>
-      <DocumentHead title={`Penawaran ${proposal.proposal_number}`} description={`Penawaran resmi KarsaKode Studio: ${proposal.title}`} />
+      <DocumentHead title={`Penawaran ${proposal.proposal_number}`} description={`Penawaran resmi UlinOde: ${proposal.title}`} />
       <section className="mx-auto max-w-4xl px-4 py-12 sm:px-6">
         <div className="card overflow-hidden">
           <div className="border-b border-slate-200 bg-slate-900 px-6 py-6 text-white sm:px-8">
@@ -175,7 +194,7 @@ export function ProposalReviewPage() {
                   <p className="mt-1 tabular-nums text-3xl font-extrabold text-[#1F1610]">{formatIDR(proposal.total_price)}</p>
                 </div>
                 <p className="text-xs text-slate-600 max-w-xs">
-                  Pembayaran resmi via Midtrans. Pengerjaan dimulai segera setelah pembayaran awal terverifikasi.
+                  Pengerjaan dimulai setelah penawaran disetujui. Tagihan awal tetap harus dibayar sesuai tenggat melalui Midtrans.
                 </p>
               </div>
 
@@ -204,7 +223,7 @@ export function ProposalReviewPage() {
                         {formatIDR(dpFirstAmount)}
                       </p>
                       <p className="mt-1 text-[11px] text-slate-600">
-                        Bayar DP dulu untuk memulai proyek, sisanya menyusul sesuai progres milestone di bawah.
+                        Proyek dimulai setelah penawaran disetujui; DP dan pembayaran berikutnya tetap mengikuti jadwal milestone.
                       </p>
                     </button>
 
@@ -292,7 +311,7 @@ export function ProposalReviewPage() {
                     <p className="mt-1 text-xs text-emerald-800">
                       Disetujui secara online pada {formatDateID(proposal.approved_at)} dengan skema{' '}
                       <strong>{isChosenLunas ? 'Langsung Lunas (100%)' : `DP ${proposal.dp_percentage}% (Bertahap)`}</strong>.
-                      Kontrak PDF dan tagihan pembayaran telah masuk ke halaman Profil Anda.
+                      Unduh Kontrak PDF di bawah ini atau selesaikan pembayaran langsung lewat Midtrans / WhatsApp tim kami.
                     </p>
                     {!isChosenLunas && nextAfterDp && (
                       <p className="mt-2 rounded-lg bg-white/80 px-3 py-2 text-xs text-emerald-950 border border-emerald-200">
@@ -308,14 +327,24 @@ export function ProposalReviewPage() {
                           <Download className="h-4 w-4" /> Unduh Kontrak PDF ({contract.contract_number})
                         </a>
                       )}
-                      {dpInvoice && (
-                        <Link to="/profil?tab=tagihan" className="btn-primary text-xs">
+                      {dpInvoice && ['belum_dibayar', 'menunggu_pembayaran'].includes(dpInvoice.status) && (
+                        <button type="button" onClick={() => handlePayDirect(dpInvoice)} className="btn-primary text-xs">
                           <CreditCard className="h-4 w-4" />{' '}
                           {isChosenLunas || dpInvoice.invoice_type === 'paket'
                             ? `Bayar Lunas via Midtrans (${formatIDR(dpInvoice.amount)})`
                             : `Bayar DP via Midtrans (${formatIDR(dpInvoice.amount)})`}
-                        </Link>
+                        </button>
                       )}
+                      <a
+                        href={`https://wa.me/${String(settings.whatsapp_number || '6285349994825').replace(/[^0-9]/g, '').replace(/^0/, '62')}?text=${encodeURIComponent(
+                          `Halo ${settings.brand_name}, saya sudah menyetujui penawaran ${proposal.proposal_number} (${proposal.title}). Mohon koordinasi selanjutnya ya.`
+                        )}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+                      >
+                        <MessageCircle className="h-4 w-4" /> Konfirmasi via WhatsApp
+                      </a>
                     </div>
                   </div>
                 </div>
@@ -383,6 +412,18 @@ export function ProposalReviewPage() {
           </div>
         </div>
       </section>
+      <MidtransCheckoutModal
+        isOpen={modalOpen}
+        onClose={() => setModalOpen(false)}
+        invoice={payingData?.invoice}
+        midtrans={payingData?.midtrans}
+        simulateEndpoint={
+          payingData?.publicToken
+            ? `/api/billing/public/${payingData.publicToken}/simulate-payment`
+            : '/api/billing/simulate-midtrans-payment'
+        }
+        onPaymentSuccess={loadProposal}
+      />
     </>
   );
 }

@@ -20,7 +20,7 @@ export async function runSeed() {
       {
         name: 'Raka Pratama (Owner)',
         email: 'admin@karsakode.id',
-        phone: '6281234567890',
+        phone: '6285349994825',
         company_name: 'PT KarsaKode Teknologi Nusantara',
         persona: 'internal',
         password_hash: adminPasswordHash,
@@ -430,7 +430,7 @@ export async function runSeed() {
         tech_stack: ['React', 'Express.js', 'PostgreSQL', 'Midtrans Snap', 'Tailwind CSS'],
         cover_image: 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=1200&q=80',
         duration_label: '4 minggu',
-        seo_title: 'Studi Kasus Toko Online Kopi Nusantara — KarsaKode Studio',
+        seo_title: 'Studi Kasus Toko Online Kopi Nusantara — UlinOde',
         seo_description: 'Bagaimana toko online berbasis React, Express, dan Midtrans meningkatkan penjualan UMKM kopi hingga 142%.',
         is_featured: true,
       },
@@ -453,7 +453,7 @@ export async function runSeed() {
         tech_stack: ['React', 'Node.js', 'PostgreSQL', 'Redis', 'PDFKit'],
         cover_image: 'https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=1200&q=80',
         duration_label: '14 minggu',
-        seo_title: 'Studi Kasus Sistem ERP Logistik — KarsaKode Studio',
+        seo_title: 'Studi Kasus Sistem ERP Logistik — UlinOde',
         seo_description: 'Sistem ERP custom untuk 18 cabang logistik nasional dengan keamanan data dan pelacakan real-time.',
         is_featured: true,
       },
@@ -476,7 +476,7 @@ export async function runSeed() {
         tech_stack: ['React Native', 'Express.js', 'PostgreSQL', 'Midtrans', 'Figma'],
         cover_image: 'https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=1200&q=80',
         duration_label: '10 minggu',
-        seo_title: 'Studi Kasus MVP Aplikasi Mobile SehatKita — KarsaKode Studio',
+        seo_title: 'Studi Kasus MVP Aplikasi Mobile SehatKita — UlinOde',
         seo_description: 'Pembuatan MVP aplikasi klinik Android dan iOS tepat waktu untuk startup kesehatan Indonesia.',
         is_featured: true,
       },
@@ -499,7 +499,7 @@ export async function runSeed() {
         tech_stack: ['Figma', 'User Research', 'Design System', 'Prototyping'],
         cover_image: 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1200&q=80',
         duration_label: '3 minggu',
-        seo_title: 'Studi Kasus Redesign UI/UX Portal Sekolah — KarsaKode Studio',
+        seo_title: 'Studi Kasus Redesign UI/UX Portal Sekolah — UlinOde',
         seo_description: 'Redesign UI/UX portal pendidikan yang meningkatkan pembayaran SPP online hingga 89%.',
         is_featured: false,
       },
@@ -545,13 +545,13 @@ Jika Anda baru memulai kampanye iklan untuk satu produk unggulan, **Landing Page
 Apabila transaksi harian mulai padat dan pencatatan transfer bank manual sering keliru, **Toko Online dengan Midtrans (mulai Rp 12 juta)** akan memangkas jam kerja admin secara drastis karena status lunas terverifikasi otomatis.
 
 ### 3. Pastikan Ada Dokumen Penawaran & Milestone
-Jangan pernah mentransfer dana tanpa rincian fitur, estimasi waktu, dan skema pembayaran bertahap yang jelas (misalnya DP 40%, Termin 40%, dan Pelunasan 20% saat serah terima). Di KarsaKode Studio, seluruh kontrak, file, dan tagihan tersimpan rapi dalam satu Portal Klien.`,
+Jangan pernah mentransfer dana tanpa rincian fitur, estimasi waktu, dan skema pembayaran bertahap yang jelas (misalnya DP 40%, Termin 40%, dan Pelunasan 20% saat serah terima). Di UlinOde, seluruh kontrak, file, dan tagihan tersimpan rapi.`,
         category: 'Panduan UMKM',
         tags: ['UMKM', 'Website', 'Estimasi Biaya'],
         cover_image: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=1200&q=80',
         author_name: 'Raka Pratama',
         reading_minutes: 4,
-        seo_title: 'Panduan Biaya Pembuatan Website UMKM Transparan | KarsaKode',
+        seo_title: 'Panduan Biaya Pembuatan Website UMKM Transparan | UlinOde',
         seo_description: 'Pelajari rincian biaya landing page, company profile, dan toko online untuk UMKM di Indonesia tanpa biaya tersembunyi.',
       },
       {
@@ -576,26 +576,40 @@ Setelah pelunasan, repositori kode sumber dan kredensial server sepenuhnya harus
         cover_image: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=1200&q=80',
         author_name: 'Dimas Mahendra',
         reading_minutes: 5,
-        seo_title: 'Cara Founder Non-Teknis Membangun MVP Aplikasi dengan Aman | KarsaKode',
+        seo_title: 'Cara Founder Non-Teknis Membangun MVP Aplikasi dengan Aman | UlinOde',
         seo_description: 'Tips memilih software house, menyusun milestone, dan menjaga kualitas kode MVP aplikasi untuk founder startup.',
       },
       {
         slug: 'kepatuhan-uu-pdp-pada-sistem-internal-perusahaan',
         title: 'Standar Keamanan & Kepatuhan UU PDP No. 27/2022 untuk Sistem Custom Perusahaan',
         excerpt: 'Hal-hal wajib yang perlu diperiksa tim IT dan pengadaan sebelum menunjuk vendor pembuat aplikasi internal.',
-        content: `Sejak berlakunya UU Perlindungan Data Pribadi (UU PDP No. 27 Tahun 2022), perusahaan dan instansi di Indonesia wajib memastikan sistem internal yang dibangun vendor mematuhi prinsip keamanan data sejak tahap desain.
+        content: `Sebelum menunjuk vendor, gunakan daftar berikut sebagai bahan diskusi dengan tim IT dan legal Anda.
 
-### Checklist Keamanan Minimum Vendor Software House
-1. **Enkripsi & Hashing Modern**: Seluruh halaman wajib HTTPS dan kata sandi pengguna di-hash dengan bcrypt atau argon2.
-2. **Kontrol Akses Ketat**: File proyek dan data pribadi hanya boleh diakses oleh pihak yang berwenang, serta akun admin dilengkapi autentikasi dua langkah (2FA).
-3. **Persetujuan Eksplisit & Hak Hapus Data**: Formulir pendaftaran maupun brief harus mencatat stempel waktu persetujuan privasi, dan pengguna memiliki mekanisme penghapusan akun.
-4. **Keamanan Transaksi Pembayaran**: Aplikasi tidak pernah menyimpan nomor kartu pelanggan; seluruh proses pembayaran diserahkan ke gerbang tersertifikasi seperti Midtrans dengan verifikasi tanda tangan webhook SHA-512.`,
+### 1. Enkripsi & Hashing Modern
+
+Seluruh halaman wajib HTTPS dan kata sandi pengguna di-hash dengan bcrypt atau argon2.
+
+### 2. Kontrol Akses Ketat
+
+File proyek dan data pribadi hanya boleh diakses oleh pihak yang berwenang, serta akun admin dilengkapi autentikasi dua langkah (2FA).
+
+### 3. Persetujuan Eksplisit & Hak Hapus Data
+
+Formulir pendaftaran maupun brief harus mencatat stempel waktu persetujuan privasi, dan pengguna memiliki mekanisme penghapusan akun.
+
+### 4. Keamanan Transaksi Pembayaran
+
+Aplikasi tidak pernah menyimpan nomor kartu pelanggan; seluruh proses pembayaran diserahkan ke gerbang tersertifikasi seperti Midtrans dengan verifikasi tanda tangan webhook SHA-512.
+
+## Penutup
+
+Gunakan checklist ini sebagai bahan awal. Cocokkan kebutuhan dengan konteks sistem Anda dan tinjau bersama pihak yang berwenang.`,
         category: 'Keamanan & Enterprise',
         tags: ['UU PDP', 'Keamanan', 'Enterprise', 'ERP'],
         cover_image: 'https://images.unsplash.com/photo-1555949963-ff9fe0c870eb?auto=format&fit=crop&w=1200&q=80',
-        author_name: 'Tim Security KarsaKode',
+        author_name: 'Tim Security UlinOde',
         reading_minutes: 6,
-        seo_title: 'Standar Keamanan & UU PDP Sistem Custom Perusahaan | KarsaKode',
+        seo_title: 'Standar Keamanan & UU PDP Sistem Custom Perusahaan | UlinOde',
         seo_description: 'Checklist keamanan aplikasi custom dan kepatuhan UU PDP No. 27/2022 untuk tim IT dan pengadaan perusahaan.',
       },
     ];
@@ -631,7 +645,7 @@ Setelah pelunasan, repositori kode sumber dan kredensial server sepenuhnya harus
           company_name: 'Kopi Nusantara Roastery',
           rating: 5,
           quote:
-            'Bahasa tim KarsaKode gampang dipahami dan harganya transparan dari awal. Sejak toko online kami live dengan Midtrans, pesanan masuk rapi tanpa repot cek mutasi bank lagi.',
+            'Bahasa tim UlinOde gampang dipahami dan harganya transparan dari awal. Sejak toko online kami live dengan Midtrans, pesanan masuk rapi tanpa repot cek mutasi bank lagi.',
         },
         {
           client_name: 'dr. Aditya Mahesa',
@@ -680,7 +694,7 @@ Setelah pelunasan, repositori kode sumber dan kredensial server sepenuhnya harus
         `INSERT INTO leads (lead_code, user_id, name, email, phone, company_name, persona, service_category, project_title, requirements, features_selected, budget_range, target_deadline, estimated_min_price, estimated_max_price, status, assigned_to, internal_notes)
          VALUES
          ('LD-2612-STRT02', NULL, 'Fajar Ramadhan', 'fajar@taniexpress.id', '628157778899', 'TaniExpress Startup', 'startup', 'mobile', 'MVP Aplikasi Kurir Hasil Panen Android', 'Aplikasi untuk petani menjadwalkan jemput panen, tracking kurir, dan pembayaran digital.', '["payment_gateway","auth_rbac","uiux_custom"]'::jsonb, 'Rp 40 jt - Rp 60 jt', '3 bulan', 53500000, 78500000, 'penawaran', $1, 'Penawaran tahap 1 sudah dikirim, menunggu review co-founder.'),
-         ('LD-2612-ENTP03', $2, 'Sinta Wijaya', 'sinta@logistikcepat.co.id', '6281122334455', 'PT Logistik Cepat Indonesia', 'enterprise', 'custom_system', 'Modul Manajemen Gudang & Audit Stok v2', 'Penambahan modul multi-gudang barcode dan laporan arus kas terintegrasi.', '["multi_branch","audit_security","custom_api"]'::jsonb, 'Rp 75 jt - Rp 120 jt', '4 bulan', 77000000, 180000000, 'dihubungi', $1, 'Jadwal discovery call Kamis pukul 10.00 WIB.'),
+         ('LD-2612-ENTP03', $2, 'Sinta Wijaya', 'sinta@logistikcepat.co.id', '6281122334455', 'PT Logistik Cepat Indonesia', 'enterprise', 'custom_system', 'Modul Manajemen Gudang & Audit Stok v2', 'Penambahan modul multi-gudang barcode dan laporan arus kas terintegrasi.', '["multi_branch","audit_security","custom_api"]'::jsonb, 'Rp 75 jt - Rp 120 jt', '4 bulan', 77000000, 180000000, 'baru', $1, 'Jadwal discovery call Kamis pukul 10.00 WIB.'),
          ('LD-2612-UMKM04', NULL, 'Dewi Kartika', 'dewi@batiksekar.id', '6281911223344', 'Batik Sekar Solo', 'umkm', 'website', 'Website Company Profile & Katalog Batik', 'Website profil butik batik agar mudah ditemukan di Google dan bisa terima permintaan grosir.', '["seo_blog"]'::jsonb, 'Rp 5 jt - Rp 8 jt', '2 minggu', 6500000, 11500000, 'baru', NULL, 'Baru masuk dari formulir brief.')`,
         [salesId, sintaId]
       );

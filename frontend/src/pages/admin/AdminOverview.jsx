@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { TrendingUp, AlertCircle, Users, Wallet, Gift, CheckCircle2 } from 'lucide-react';
+import { TrendingUp, AlertCircle, Users, Wallet, Gift, CheckCircle2, ArrowRight } from 'lucide-react';
 import { api } from '../../lib/api';
 import { formatDateID, formatIDR } from '../../lib/format';
 import { StatusBadge } from '../../components/ui/StatusBadge';
@@ -38,6 +38,43 @@ export function AdminOverview() {
       <DocumentHead title="Laporan & Ringkasan | Dasbor Admin" />
 
       {msg && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-900">{msg}</div>}
+
+      {/* Panel Aksi Cepat "Perlu Tindakan Hari Ini" */}
+      {((report.leadFunnel?.baru || 0) > 0 || (report.revenue?.overdue_count || 0) > 0) && (
+        <div className="rounded-2xl border border-brand-200 bg-[#FAF7F2] p-5">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-brand-700">Perlu Tindakan Sekarang</p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {(report.leadFunnel?.baru || 0) > 0 && (
+              <Link
+                to="/admin/leads"
+                className="flex items-center justify-between gap-3 rounded-xl border border-brand-200 bg-white p-4 transition hover:border-brand-400 hover:shadow-sm"
+              >
+                <div>
+                  <p className="text-sm font-extrabold text-[#1F1610]">
+                    {report.leadFunnel.baru} Pesanan Baru Menunggu Konfirmasi
+                  </p>
+                  <p className="text-xs text-slate-500">Klik untuk melihat detail &amp; setujui dalam 1 klik.</p>
+                </div>
+                <ArrowRight className="h-4 w-4 shrink-0 text-brand-700" />
+              </Link>
+            )}
+            {(report.revenue?.overdue_count || 0) > 0 && (
+              <Link
+                to="/admin/tagihan"
+                className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-white p-4 transition hover:border-rose-400 hover:shadow-sm"
+              >
+                <div>
+                  <p className="text-sm font-extrabold text-rose-800">
+                    {report.revenue.overdue_count} Tagihan Lewat Jatuh Tempo
+                  </p>
+                  <p className="text-xs text-slate-500">Kirim pengingat atau terbitkan ulang invoice klien.</p>
+                </div>
+                <ArrowRight className="h-4 w-4 shrink-0 text-rose-700" />
+              </Link>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Owner KPI Row */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -94,10 +131,10 @@ export function AdminOverview() {
           <div className="mt-5 space-y-3">
             {[
               { key: 'baru', label: 'Pesanan Baru', color: 'bg-blue-600' },
-              { key: 'dihubungi', label: 'Sedang Diskusi', color: 'bg-amber-500' },
               { key: 'penawaran', label: 'Penawaran Dikirim', color: 'bg-indigo-600' },
               { key: 'menang', label: 'Deal / Disetujui', color: 'bg-emerald-600' },
               { key: 'kalah', label: 'Dibatalkan', color: 'bg-slate-400' },
+              { key: 'selesai', label: 'Pesanan Selesai', color: 'bg-emerald-800' },
             ].map((stage) => {
               const count = report.leadFunnel[stage.key] || 0;
               const pct = report.totalLeads > 0 ? Math.round((count / report.totalLeads) * 100) : 0;

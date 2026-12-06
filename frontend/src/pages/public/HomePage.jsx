@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence, useScroll, useTransform, useSpring } from 'framer-motion';
 import {
+  ArrowLeft,
   ArrowRight,
   ChevronRight,
   CheckCircle2,
@@ -14,6 +15,7 @@ import {
   Shield,
   ArrowUpRight,
   Lock,
+  ExternalLink,
 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { formatIDR, CATEGORY_LABELS } from '../../lib/format';
@@ -37,23 +39,23 @@ const SERVICE_ICONS = {
 const ORDER_STEPS = [
   {
     num: '01',
-    title: 'Pilih Paket & Masuk Akun',
-    desc: 'Jelajahi paket harga transparan kami, lalu masuk atau daftar akun gratis untuk memulai pemesanan.',
+    title: 'Pilih Paket atau Layanan',
+    desc: 'Jelajahi paket harga transparan kami — langsung klik pesan tanpa perlu ribet daftar atau login akun.',
   },
   {
     num: '02',
-    title: 'Isi Biodata & Kebutuhan',
-    desc: 'Lengkapi data perusahaan/usaha dan spesifikasi web yang diinginkan. Gratis, tanpa bayar di muka.',
+    title: 'Isi Kebutuhan Singkat',
+    desc: 'Tuliskan nama, nomor WhatsApp, gambaran website/aplikasi yang diinginkan, serta pilihan DP atau Lunas.',
   },
   {
     num: '03',
-    title: 'Diskusi & Penawaran Resmi',
-    desc: 'Tim kami hubungi lewat WhatsApp, lalu kirim rincian lingkup kerja, jadwal, dan harga final di akun Anda.',
+    title: 'Lanjut Diskusi via WhatsApp',
+    desc: 'Begitu dikirim, Anda langsung tersambung ke WhatsApp tim kami dengan ringkasan pesanan otomatis terisi.',
   },
   {
     num: '04',
-    title: 'Bayar & Pantau Progres',
-    desc: 'Setujui penawaran, selesaikan pembayaran, lalu pantau tahapan kerja hingga serah terima & garansi 30 hari.',
+    title: 'Pengerjaan & Serah Terima',
+    desc: 'Update progres, preview hasil, kontrak PDF, hingga serah terima & garansi 30 hari dikirim langsung via WA.',
   },
 ];
 
@@ -130,9 +132,6 @@ function StickyServicesSection({ services }) {
                         <h3 className="text-lg font-extrabold text-[#1F1610]">{svc.title}</h3>
                       </div>
                     </div>
-                    <span className="rounded-full border border-brand-100 bg-white px-3.5 py-1.5 text-xs font-bold text-brand-800 tabular-nums">
-                      Mulai {formatIDR(svc.starting_price)}
-                    </span>
                   </div>
 
                   <p className="mt-4 text-sm leading-relaxed text-slate-600">{svc.description}</p>
@@ -172,136 +171,152 @@ function StickyServicesSection({ services }) {
  * Sticky Stage #2: Scroll ke bawah, layar tetap di tempat sambil galeri portofolio meluncur mulus ke samping
  */
 function StickyPortfolioReel({ portfolios }) {
-  const containerRef = useRef(null);
-  const { scrollYProgress } = useScroll({
-    target: containerRef,
-    offset: ['start start', 'end end'],
-  });
-  const smooth = useSpring(scrollYProgress, { stiffness: 120, damping: 24, mass: 0.4 });
-  const maxShiftPct = portfolios.length > 2 ? Math.min(62, (portfolios.length - 1.6) * 24) : 18;
-  const x = useTransform(smooth, [0, 1], ['0%', `-${maxShiftPct}%`]);
+  const trackRef = useRef(null);
+  const dragRef = useRef(null);
+  const draggedRef = useRef(false);
 
   if (!portfolios.length) return null;
 
+  const scrollTrack = (direction) => {
+    const track = trackRef.current;
+    if (track) track.scrollBy({ left: direction * Math.max(track.clientWidth * 0.8, 320), behavior: 'smooth' });
+  };
+
+  const handlePointerDown = (event) => {
+    if (event.pointerType !== 'mouse' || event.button !== 0) return;
+    dragRef.current = { pointerId: event.pointerId, startX: event.clientX, scrollLeft: event.currentTarget.scrollLeft };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const handlePointerMove = (event) => {
+    if (!dragRef.current || dragRef.current.pointerId !== event.pointerId) return;
+    const distance = event.clientX - dragRef.current.startX;
+    if (Math.abs(distance) > 5) draggedRef.current = true;
+    if (draggedRef.current) event.currentTarget.scrollLeft = dragRef.current.scrollLeft - distance;
+  };
+
+  const handlePointerEnd = (event) => {
+    if (dragRef.current?.pointerId === event.pointerId) dragRef.current = null;
+  };
+
   return (
-    <section
-      ref={containerRef}
-      className="relative border-y border-slate-200/70 bg-[#F5EFE7] lg:h-[235vh]"
-    >
-      <div className="py-16 lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:justify-center lg:overflow-hidden lg:py-0">
-        {/* Header Galeri */}
-        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-end justify-between gap-4 px-4 sm:px-6 lg:px-8">
+    <section className="border-y border-slate-200/70 bg-[#F5EFE7] py-14 sm:py-16">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="flex flex-wrap items-end justify-between gap-5">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-brand-700">Portofolio Terpilih</p>
             <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-[#1F1610] sm:text-4xl">
-              Karya Nyata yang Mendorong Bisnis Klien.
+              Karya Nyata untuk Bisnis Klien.
             </h2>
           </div>
-
-          <div className="flex items-center gap-5">
-            <div className="hidden items-center gap-2.5 lg:flex">
-              <span className="text-xs font-medium text-slate-500">Scroll untuk geser karya</span>
-              <div className="h-[3px] w-24 overflow-hidden rounded-full bg-brand-200/70">
-                <motion.div style={{ scaleX: smooth, originX: 0 }} className="h-full w-full bg-brand-700" />
-              </div>
-            </div>
-            <Link to="/portofolio" className="text-sm font-bold text-brand-700 hover:text-brand-900">
+          <div className="flex items-center gap-3">
+            <button type="button" onClick={() => scrollTrack(-1)} aria-label="Geser portofolio sebelumnya" className="btn-secondary h-10 w-10 p-0">
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+            <button type="button" onClick={() => scrollTrack(1)} aria-label="Geser portofolio berikutnya" className="btn-secondary h-10 w-10 p-0">
+              <ArrowRight className="h-4 w-4" />
+            </button>
+            <Link to="/portofolio" className="ml-1 text-sm font-bold text-brand-700 hover:text-brand-900">
               Lihat Semua →
             </Link>
           </div>
         </div>
 
-        {/* Desktop: Horizontal Scroll-Linked Track */}
-        <div className="mt-10 hidden lg:block">
-          <div className="mx-auto max-w-7xl px-8">
-            <motion.div style={{ x }} className="flex gap-7 will-change-transform">
-              {portfolios.map((pf) => (
-                <article
-                  key={pf.id}
-                  className="group flex w-[470px] shrink-0 flex-col overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-sm transition duration-300 hover:border-brand-300 hover:shadow-xl hover:shadow-brand-950/10"
-                >
-                  <div className="relative aspect-[16/10] overflow-hidden bg-slate-100">
-                    {pf.cover_image && (
-                      <img
-                        src={pf.cover_image}
-                        alt={pf.title}
-                        className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
-                      />
-                    )}
-                    <span className="absolute left-4 top-4 rounded-full bg-white/95 px-3 py-1 text-[11px] font-bold text-brand-800 shadow-sm backdrop-blur">
-                      {CATEGORY_LABELS[pf.category]} • {pf.industry}
-                    </span>
-                  </div>
-
-                  <div className="flex flex-1 flex-col justify-between p-6">
-                    <div>
-                      <p className="inline-flex items-center gap-1.5 text-xs text-slate-500">
-                        <Clock className="h-3.5 w-3.5 text-brand-600" />
-                        {pf.client_name} • {pf.duration_label}
-                      </p>
-                      <h3 className="mt-2 text-xl font-extrabold text-[#1F1610] transition group-hover:text-brand-700">
-                        {pf.title}
-                      </h3>
-                      <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-slate-600">{pf.summary}</p>
-                    </div>
-
-                    <div className="mt-5">
-                      <div className="grid grid-cols-3 gap-2">
-                        {(pf.results || []).slice(0, 3).map((r) => (
-                          <div key={r.label} className="rounded-xl bg-[#F5EFE7] px-2.5 py-2">
-                            <p className="text-sm font-extrabold text-brand-800">{r.metric}</p>
-                            <p className="line-clamp-1 text-[10px] text-slate-500">{r.label}</p>
-                          </div>
-                        ))}
-                      </div>
-                      <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4 text-xs">
-                        <Link
-                          to={`/portofolio/${pf.slug}`}
-                          className="inline-flex items-center gap-1 font-bold text-brand-700 hover:text-brand-900"
-                        >
-                          Baca Studi Kasus <ArrowUpRight className="h-3.5 w-3.5" />
-                        </Link>
-                        <Link
-                          to={`/pesan?kategori=${pf.category}`}
-                          className="font-semibold text-slate-500 hover:text-brand-700"
-                        >
-                          Pesan Serupa
-                        </Link>
-                      </div>
-                    </div>
-                  </div>
-                </article>
-              ))}
-            </motion.div>
-          </div>
-        </div>
-
-        {/* Mobile / Tablet: Smooth Horizontal Swipe */}
-        <div className="mt-8 flex gap-5 overflow-x-auto px-4 pb-2 snap-x no-scrollbar sm:px-6 lg:hidden">
+        <div
+          id="homepage-portfolio-track"
+          ref={trackRef}
+          role="region"
+          aria-label="Portofolio terpilih. Gunakan tombol panah kiri dan kanan untuk menggeser."
+          tabIndex={0}
+          className="no-scrollbar mt-8 flex snap-x snap-mandatory gap-5 overflow-x-auto overscroll-x-contain pb-4 touch-pan-x focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerEnd}
+          onPointerCancel={handlePointerEnd}
+          onClickCapture={(event) => {
+            if (draggedRef.current) {
+              event.preventDefault();
+              event.stopPropagation();
+              draggedRef.current = false;
+            }
+          }}
+          onWheel={(event) => {
+            if (event.shiftKey) {
+              event.preventDefault();
+              event.currentTarget.scrollLeft += event.deltaY || event.deltaX;
+            }
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+              event.preventDefault();
+              scrollTrack(event.key === 'ArrowRight' ? 1 : -1);
+            }
+          }}
+        >
           {portfolios.map((pf) => (
             <article
               key={pf.id}
-              className="flex w-[84vw] max-w-[360px] shrink-0 snap-center flex-col overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-sm"
+              className="group flex w-[84vw] max-w-[360px] shrink-0 snap-start flex-col overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-sm transition hover:border-brand-300 hover:shadow-xl hover:shadow-brand-950/10 sm:w-[420px] sm:max-w-none lg:w-[470px]"
             >
-              <div className="relative aspect-[16/10] bg-slate-100">
-                {pf.cover_image && (
-                  <img src={pf.cover_image} alt={pf.title} className="h-full w-full object-cover" />
-                )}
-                <span className="absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-bold text-brand-800">
-                  {CATEGORY_LABELS[pf.category]}
+              <div className="relative aspect-[16/10] overflow-hidden bg-slate-100">
+                {pf.cover_image && <img src={pf.cover_image} alt={pf.title} loading="lazy" className="h-full w-full object-cover transition duration-700 group-hover:scale-105" />}
+                <span className="absolute left-4 top-4 rounded-full bg-white/95 px-3 py-1 text-[11px] font-bold text-brand-800 shadow-sm">
+                  {CATEGORY_LABELS[pf.category]} • {pf.industry}
                 </span>
               </div>
-              <div className="p-5">
-                <p className="text-xs text-slate-500">{pf.client_name}</p>
-                <h3 className="mt-1 text-base font-extrabold text-[#1F1610]">{pf.title}</h3>
-                <p className="mt-1.5 line-clamp-2 text-xs text-slate-600">{pf.summary}</p>
-                <Link to={`/portofolio/${pf.slug}`} className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-brand-700">
-                  Baca Studi Kasus <ArrowUpRight className="h-3.5 w-3.5" />
-                </Link>
+              <div className="flex flex-1 flex-col justify-between p-5 sm:p-6">
+                <div>
+                  <p className="inline-flex items-center gap-1.5 text-xs text-slate-500">
+                    <Clock className="h-3.5 w-3.5 text-brand-600" /> {pf.client_name} • {pf.duration_label}
+                  </p>
+                  <h3 className="mt-2 text-lg font-extrabold text-[#1F1610] transition group-hover:text-brand-700">{pf.title}</h3>
+                  <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-slate-600">{pf.summary}</p>
+                </div>
+                <div className="mt-5">
+                  {(pf.results || []).length > 0 && (
+                    <div className="grid grid-cols-3 gap-2">
+                      {(pf.results || []).slice(0, 3).map((result) => (
+                        <div key={result.label} className="rounded-xl bg-[#F5EFE7] px-2.5 py-2">
+                          <p className="text-sm font-extrabold text-brand-800">{result.metric}</p>
+                          <p className="line-clamp-1 text-[10px] text-slate-500">{result.label}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4 text-xs">
+                    <Link to={`/portofolio/${pf.slug}`} className="inline-flex items-center gap-1 font-bold text-brand-700 hover:text-brand-900">
+                      Baca Studi Kasus <ArrowUpRight className="h-3.5 w-3.5" />
+                    </Link>
+                    {pf.live_url && (
+                      <a href={pf.live_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-slate-600 hover:text-brand-700">
+                        Kunjungi Website <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    )}
+                    <Link to={`/pesan?kategori=${pf.category}`} className="font-semibold text-slate-500 hover:text-brand-700">
+                      Pesan Serupa
+                    </Link>
+                  </div>
+                </div>
               </div>
             </article>
           ))}
+          <div className="flex w-[84vw] max-w-[360px] shrink-0 snap-start flex-col justify-between rounded-3xl bg-gradient-to-br from-brand-700 to-fuchsia-800 p-6 text-white sm:w-[380px] sm:max-w-none sm:p-8">
+            <div>
+              <span className="inline-block rounded-full bg-white/15 px-3 py-1 text-xs font-bold">Giliran Bisnis Anda</span>
+              <h3 className="mt-4 text-xl font-extrabold leading-tight sm:text-2xl">Punya ide website atau aplikasi?</h3>
+              <p className="mt-3 text-sm leading-relaxed text-brand-100">Pilih paket atau ceritakan kebutuhan bisnis Anda kepada tim kami.</p>
+            </div>
+            <div className="mt-6 space-y-2.5">
+              <Link to="/paket-harga" className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-extrabold text-brand-900">
+                Lihat Paket &amp; Harga <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link to="/pesan" className="inline-flex w-full items-center justify-center rounded-xl border border-white/30 px-5 py-3 text-xs font-bold text-white hover:bg-white/10">
+                Konsultasi
+              </Link>
+            </div>
+          </div>
         </div>
+        <p className="mt-2 text-xs text-slate-500">Geser ke samping untuk melihat karya lainnya.</p>
       </div>
     </section>
   );
@@ -408,11 +423,6 @@ export function HomePage() {
                 className="mt-12 flex flex-wrap items-center gap-x-8 gap-y-3 border-t border-slate-200/80 pt-6 text-xs text-slate-600"
               >
                 <div>
-                  <span className="block text-base font-extrabold text-[#1F1610] tabular-nums">Rp 2,5 Jt</span>
-                  <span>Website mulai dari</span>
-                </div>
-                <div className="hidden h-7 w-px bg-slate-200 sm:block" />
-                <div>
                   <span className="block text-base font-extrabold text-brand-700">100%</span>
                   <span>Hak milik source code</span>
                 </div>
@@ -452,11 +462,11 @@ export function HomePage() {
                   Harga Transparan, Tanpa Biaya Tersembunyi.
                 </h2>
                 <p className="mt-2 max-w-xl text-sm text-slate-600">
-                  Pilih paket sesuai skala usaha Anda. Isi biodata kebutuhan terlebih dahulu — pembayaran dilakukan setelah penawaran resmi disepakati.
+                  Pilih paket sesuai skala usaha Anda. Setelah pesanan disetujui, proyek mulai dikerjakan dan tagihan dibayar sesuai jadwal.
                 </p>
               </div>
 
-              <div className="inline-flex flex-wrap gap-1 rounded-full border border-slate-200 bg-[#FAF7F2] p-1">
+              <div className="grid w-full grid-cols-2 gap-1 rounded-2xl border border-slate-200 bg-[#FAF7F2] p-1 sm:grid-cols-4 sm:rounded-full lg:w-fit lg:shrink-0">
                 {[
                   { id: 'website', label: 'Website' },
                   { id: 'mobile', label: 'Mobile App' },
@@ -469,7 +479,7 @@ export function HomePage() {
                       key={t.id}
                       type="button"
                       onClick={() => setPkgCategory(t.id)}
-                      className={`relative rounded-full px-4 py-2 text-xs font-bold transition ${
+                      className={`relative flex min-w-0 items-center justify-center whitespace-nowrap rounded-full px-3 py-2 text-xs font-bold transition ${
                         active ? 'text-white' : 'text-slate-600 hover:text-brand-700'
                       }`}
                     >
@@ -548,14 +558,11 @@ export function HomePage() {
                       to={`/pesan/${pkg.slug}`}
                       className={pkg.is_featured ? 'btn-primary w-full py-3' : 'btn-secondary w-full py-3'}
                     >
-                      {!user && <Lock className="h-3.5 w-3.5" />}
-                      {user ? 'Pesan Paket Ini' : 'Masuk & Pilih Paket'}
+                      Pesan Paket Ini
                       <ArrowRight className="h-4 w-4" />
                     </Link>
                     <p className="mt-2.5 text-center text-[11px] text-slate-500">
-                      {user
-                        ? 'Isi biodata usaha dulu • Belum langsung bayar'
-                        : 'Wajib masuk / daftar akun terlebih dahulu'}
+                      Tanpa login • Isi singkat lalu lanjut WhatsApp
                     </p>
                   </div>
                 </motion.div>

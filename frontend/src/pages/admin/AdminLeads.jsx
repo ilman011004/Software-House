@@ -1,19 +1,18 @@
 import { useEffect, useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { MessageSquare, CheckCircle2, Search, ChevronRight } from 'lucide-react';
+import { Search, ChevronRight } from 'lucide-react';
 import { api } from '../../lib/api';
-import { CATEGORY_LABELS, formatDateID, formatDateTimeID, formatIDR } from '../../lib/format';
-import { useToast } from '../../context/ToastContext';
+import { CATEGORY_LABELS, formatDateID, formatIDR } from '../../lib/format';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { DocumentHead } from '../../components/seo/DocumentHead';
 
 const STAGE_TABS = [
   { key: 'all', label: 'Semua' },
   { key: 'baru', label: 'Pesanan Baru' },
-  { key: 'dihubungi', label: 'Sedang Diskusi' },
   { key: 'penawaran', label: 'Penawaran Dikirim' },
   { key: 'menang', label: 'Deal / Disetujui' },
   { key: 'kalah', label: 'Dibatalkan' },
+  { key: 'selesai', label: 'Pesanan Selesai' },
 ];
 
 /**
@@ -21,27 +20,19 @@ const STAGE_TABS = [
  * Klik pesanan mana saja untuk membuka halaman detail terpisah (/admin/leads/:id).
  */
 export function AdminLeads() {
-  const toast = useToast();
-
-  const [view, setView] = useState('leads');
   const [leads, setLeads] = useState([]);
-  const [contacts, setContacts] = useState([]);
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
 
-  const load = () => {
-    api.get('/api/leads/admin/leads').then((d) => setLeads(d.leads || []));
-    api.get('/api/portal/admin/contact-messages').then((d) => setContacts(d.messages || [])).catch(() => {});
-  };
-
   useEffect(() => {
-    load();
+    api.get('/api/leads/admin/leads').then((d) => setLeads(d.leads || []));
   }, []);
 
   const stageCounts = useMemo(() => {
-    const map = { all: leads.length, baru: 0, dihubungi: 0, penawaran: 0, menang: 0, kalah: 0 };
+    const map = { all: leads.length, baru: 0, penawaran: 0, menang: 0, kalah: 0, selesai: 0 };
     for (const l of leads) {
-      if (map[l.status] !== undefined) map[l.status] += 1;
+      const status = l.status === 'dihubungi' ? 'baru' : l.status;
+      if (map[status] !== undefined) map[status] += 1;
     }
     return map;
   }, [leads]);
@@ -49,7 +40,8 @@ export function AdminLeads() {
   const filteredLeads = useMemo(() => {
     const q = search.trim().toLowerCase();
     return leads.filter((l) => {
-      if (filter !== 'all' && l.status !== filter) return false;
+      const status = l.status === 'dihubungi' ? 'baru' : l.status;
+      if (filter !== 'all' && status !== filter) return false;
       if (!q) return true;
       return (
         l.project_title?.toLowerCase().includes(q) ||
@@ -60,50 +52,20 @@ export function AdminLeads() {
     });
   }, [leads, filter, search]);
 
-  const updateContactStatus = async (id, status) => {
-    await api.patch(`/api/portal/admin/contact-messages/${id}`, { status });
-    toast.success('Status pesan kontak diperbarui.');
-    load();
-  };
-
   return (
     <div className="space-y-5">
       <DocumentHead title="Daftar Pesanan Masuk | Dasbor Admin" />
 
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-extrabold text-slate-900">Daftar Pesanan Masuk</h2>
-          <p className="text-sm text-slate-500">
-            Klik salah satu pesanan untuk membuka halaman detail biodata PT/usaha dan spesifikasi website yang diinginkan.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => setView('leads')}
-            className={`rounded-lg px-3.5 py-2 text-xs font-bold transition ${
-              view === 'leads' ? 'bg-brand-700 text-white shadow-sm' : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            Pesanan Jasa ({leads.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setView('contacts')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold transition ${
-              view === 'contacts' ? 'bg-brand-700 text-white shadow-sm' : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            <MessageSquare className="h-3.5 w-3.5" /> Pesan Kontak ({contacts.length})
-          </button>
-        </div>
+      <div>
+        <h2 className="text-xl font-extrabold text-slate-900">Daftar Pesanan Masuk ({leads.length})</h2>
+        <p className="text-sm text-slate-500">
+          Klik salah satu pesanan untuk melihat detail kebutuhan, chat WhatsApp, atau menyetujui proyek.
+        </p>
       </div>
 
-      {view === 'leads' ? (
-        <>
-          {/* Filter & Search Bar */}
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      {/* Filter & Search Bar */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap gap-1.5">
               {STAGE_TABS.map((st) => (
                 <button
@@ -182,7 +144,10 @@ export function AdminLeads() {
                           {lead.estimated_min_price ? formatIDR(lead.estimated_min_price) : '-'}
                         </td>
                         <td className="py-3.5 px-3 whitespace-nowrap">
-                          <StatusBadge status={lead.status} />
+                          <StatusBadge
+                            status={lead.status}
+                            labelOverride={lead.status === 'selesai' ? 'Pesanan Selesai' : undefined}
+                          />
                         </td>
                         <td className="py-3.5 px-3 text-slate-500 whitespace-nowrap">
                           {formatDateID(lead.created_at)}
@@ -202,34 +167,6 @@ export function AdminLeads() {
               </div>
             )}
           </div>
-        </>
-      ) : (
-        <div className="space-y-3">
-          {contacts.length === 0 ? (
-            <div className="card p-10 text-center text-sm text-slate-500">Belum ada pesan masuk dari halaman Kontak.</div>
-          ) : (
-            contacts.map((c) => (
-              <div key={c.id} className="card p-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-extrabold text-slate-900">{c.subject}</span>
-                    <StatusBadge status={c.status === 'dibalas' ? 'diproses' : c.status} labelOverride={c.status} />
-                  </div>
-                  <p className="text-xs text-slate-500">
-                    {c.name} ({c.email}{c.phone ? ` • ${c.phone}` : ''}) • {formatDateTimeID(c.created_at)}
-                  </p>
-                  <p className="pt-1 text-xs leading-relaxed text-slate-700 whitespace-pre-line">{c.message}</p>
-                </div>
-                {c.status !== 'selesai' && (
-                  <button type="button" onClick={() => updateContactStatus(c.id, 'selesai')} className="btn-secondary px-3 py-1.5 text-xs shrink-0">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> Tandai Selesai
-                  </button>
-                )}
-              </div>
-            ))
-          )}
-        </div>
-      )}
     </div>
   );
 }

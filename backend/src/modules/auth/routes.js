@@ -507,13 +507,17 @@ router.get('/pdp/export', requireAuth, async (req, res, next) => {
       query('SELECT project_code, title, status, total_value, created_at FROM projects WHERE client_id = $1 ORDER BY created_at DESC', [req.user.id]),
       query('SELECT invoice_number, amount, status, paid_at, created_at FROM invoices WHERE client_id = $1 ORDER BY created_at DESC', [req.user.id]),
     ]);
+    const exportedLeads = leadsRes.rows.map((lead) => ({
+      ...lead,
+      status: lead.status === 'dihubungi' ? 'baru' : lead.status,
+    }));
 
     if (req.query.format === 'json') {
       return res.json({
         exportedAt: new Date().toISOString(),
         regulation: 'UU Perlindungan Data Pribadi (UU No. 27 Tahun 2022)',
         profile: userRes.rows[0],
-        leads: leadsRes.rows,
+        leads: exportedLeads,
         projects: projectsRes.rows,
         invoices: invoicesRes.rows,
       });
@@ -521,7 +525,7 @@ router.get('/pdp/export', requireAuth, async (req, res, next) => {
 
     streamPersonalDataPdf(res, {
       profile: userRes.rows[0],
-      leads: leadsRes.rows,
+      leads: exportedLeads,
       projects: projectsRes.rows,
       invoices: invoicesRes.rows,
     });

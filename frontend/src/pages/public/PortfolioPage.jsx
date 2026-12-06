@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowRight, Clock } from 'lucide-react';
+import { ArrowRight, Clock, ExternalLink } from 'lucide-react';
 import { api } from '../../lib/api';
 import { CATEGORY_LABELS } from '../../lib/format';
 import { DocumentHead } from '../../components/seo/DocumentHead';
@@ -78,32 +78,41 @@ export function PortfolioPage() {
             className="grid gap-6 md:grid-cols-2"
           >
             {portfolios.map((pf) => (
-              <Link key={pf.id} to={`/portofolio/${pf.slug}`} className="card group overflow-hidden transition duration-300 hover:-translate-y-1 hover:border-brand-300 hover:shadow-xl hover:shadow-brand-700/10">
-                <div className="aspect-[16/9] w-full overflow-hidden bg-slate-100">
-                  {pf.cover_image && (
-                    <img src={pf.cover_image} alt={pf.title} className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+              <article key={pf.id} className="card group overflow-hidden transition duration-300 hover:-translate-y-1 hover:border-brand-300 hover:shadow-xl hover:shadow-brand-700/10">
+                <Link to={`/portofolio/${pf.slug}`} className="block">
+                  <div className="aspect-[16/9] w-full overflow-hidden bg-slate-100">
+                    {pf.cover_image && (
+                      <img src={pf.cover_image} alt={pf.title} className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+                    )}
+                  </div>
+                  <div className="p-6">
+                    <div className="flex items-center justify-between text-xs text-slate-500">
+                      <span className="font-bold text-brand-700">{CATEGORY_LABELS[pf.category]} • {pf.industry}</span>
+                      <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{pf.duration_label}</span>
+                    </div>
+                    <h2 className="mt-2 text-xl font-extrabold text-slate-900 group-hover:text-brand-700">{pf.title}</h2>
+                    <p className="mt-2 text-sm text-slate-600">{pf.summary}</p>
+                    <div className="mt-4 grid grid-cols-3 gap-2">
+                      {(pf.results || []).slice(0, 3).map((r) => (
+                        <div key={r.label} className="rounded-xl bg-brand-50/60 p-2.5">
+                          <p className="text-sm font-extrabold text-brand-700">{r.metric}</p>
+                          <p className="mt-0.5 text-[11px] leading-tight text-slate-600">{r.label}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </Link>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-6 py-4">
+                  <Link to={`/portofolio/${pf.slug}`} className="inline-flex items-center gap-1.5 text-sm font-bold text-brand-700">
+                    Baca studi kasus lengkap <ArrowRight className="h-4 w-4" />
+                  </Link>
+                  {pf.live_url && (
+                    <a href={pf.live_url} target="_blank" rel="noopener noreferrer" className="btn-secondary px-3.5 py-2 text-xs">
+                      Kunjungi Website <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
                   )}
                 </div>
-                <div className="p-6">
-                  <div className="flex items-center justify-between text-xs text-slate-500">
-                    <span className="font-bold text-brand-700">{CATEGORY_LABELS[pf.category]} • {pf.industry}</span>
-                    <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{pf.duration_label}</span>
-                  </div>
-                  <h2 className="mt-2 text-xl font-extrabold text-slate-900 group-hover:text-brand-700">{pf.title}</h2>
-                  <p className="mt-2 text-sm text-slate-600">{pf.summary}</p>
-                  <div className="mt-4 grid grid-cols-3 gap-2">
-                    {(pf.results || []).slice(0, 3).map((r) => (
-                      <div key={r.label} className="rounded-xl bg-brand-50/60 p-2.5">
-                        <p className="text-sm font-extrabold text-brand-700">{r.metric}</p>
-                        <p className="mt-0.5 text-[11px] leading-tight text-slate-600">{r.label}</p>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="mt-5 inline-flex items-center gap-1.5 text-sm font-bold text-brand-700">
-                    Baca studi kasus lengkap <ArrowRight className="h-4 w-4" />
-                  </div>
-                </div>
-              </Link>
+              </article>
             ))}
           </motion.div>
         </AnimatePresence>

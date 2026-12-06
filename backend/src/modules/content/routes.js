@@ -10,12 +10,37 @@ import { publicImageUploadMiddleware, publicMediaDir } from '../../middleware/up
 import { recordAuditLog } from '../../middleware/audit.js';
 import { sanitizeRichText, sanitizeText, slugify } from '../../utils/formatters.js';
 import { getSiteSettings, invalidateSiteSettingsCache } from '../../utils/siteSettings.js';
+import { generateChatbotReply } from '../../utils/chatbotEngine.js';
 import { sendEmail } from '../notifications/service.js';
 
 const router = Router();
 
 const CMS_CONTENT_ROLES = ['owner', 'admin', 'pm', 'sales'];
 const CMS_CONFIG_ROLES = ['owner', 'admin'];
+
+const optionalHttpUrl = z
+  .string()
+  .trim()
+  .optional()
+  .default('')
+  .refine((value) => {
+    if (!value) return true;
+    try {
+      return ['http:', 'https:'].includes(new URL(value).protocol);
+    } catch {
+      return false;
+    }
+  }, 'Masukkan URL yang valid dengan awalan http:// atau https://.');
+
+const optionalDate = z
+  .string()
+  .optional()
+  .default('')
+  .refine((value) => {
+    if (!value) return true;
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  }, 'Tanggal terbit tidak valid.');
 
 // =========================
 // PUBLIC ENDPOINTS (F-01, F-02, F-03)
@@ -39,7 +64,9 @@ router.get('/settings', async (_req, res, next) => {
 router.get('/services', async (_req, res, next) => {
   try {
     const result = await query(
-      'SELECT * FROM services WHERE is_published = TRUE ORDER BY sort_order ASC, created_at ASC'
+      `SELECT id, slug, title, category, short_description, description, deliverables, tech_stack,
+              estimated_duration, icon, sort_order, is_published, created_at, updated_at
+       FROM services WHERE is_published = TRUE ORDER BY sort_order ASC, created_at ASC`
     );
     res.json({ services: result.rows });
   } catch (err) {
@@ -119,7 +146,8 @@ router.get('/blog', async (req, res, next) => {
     }
 
     const result = await query(
-      `SELECT id, slug, title, excerpt, category, tags, cover_image, author_name, reading_minutes, published_at
+      `SELECT id, slug, title, excerpt, category, tags, cover_image, author_name, reading_minutes,
+              published_at, updated_at
        FROM blog_posts WHERE ${conditions.join(' AND ')} ORDER BY published_at DESC`,
       params
     );
@@ -217,6 +245,38 @@ router.post('/contact', publicSubmitLimiter, async (req, res, next) => {
   }
 });
 
+// POST /api/content/chat — Chatbot interaktif berbasis data website (menggantikan halaman Kontak)
+router.post('/chat', async (req, res, next) => {
+  try {
+    const { message } = z
+      .object({
+        message: z.string().trim().max(500).optional().default(''),
+      })
+      .parse(req.body || {});
+
+    const [settings, servicesRes, packagesRes, portfoliosRes, clientsRes] = await Promise.all([
+      getSiteSettings(),
+      query('SELECT title, category, short_description, estimated_duration, is_published FROM services WHERE is_published = TRUE ORDER BY sort_order ASC'),
+      query('SELECT slug, name, category, price, price_prefix, estimated_duration_label, is_published FROM packages WHERE is_published = TRUE ORDER BY sort_order ASC'),
+      query('SELECT slug, title, industry, category, is_published FROM portfolios WHERE is_published = TRUE ORDER BY is_featured DESC, created_at DESC LIMIT 6'),
+      query('SELECT name, industry, is_published FROM clients WHERE is_published = TRUE ORDER BY is_featured DESC, sort_order ASC LIMIT 10'),
+    ]);
+
+    const result = generateChatbotReply({
+      message: sanitizeText(message),
+      settings,
+      services: servicesRes.rows,
+      packages: packagesRes.rows,
+      portfolios: portfoliosRes.rows,
+      clients: clientsRes.rows,
+    });
+
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
 // GET /api/content/sitemap.xml (F-03 SEO dasar)
 router.get('/sitemap.xml', async (_req, res, next) => {
   try {
@@ -226,7 +286,7 @@ router.get('/sitemap.xml', async (_req, res, next) => {
     ]);
 
     const base = env.frontendUrl.replace(/\/$/, '');
-    const staticPaths = ['', '/layanan', '/paket-harga', '/portofolio', '/klien', '/blog', '/pesan', '/kontak', '/legal/privasi', '/legal/syarat'];
+    const staticPaths = ['', '/layanan', '/paket-harga', '/portofolio', '/klien', '/blog', '/pesan', '/legal/privasi', '/legal/syarat'];
     const urls = [
       ...staticPaths.map((p) => `<url><loc>${base}${p}</loc><changefreq>weekly</changefreq></url>`),
       ...portfolios.rows.map(
@@ -355,7 +415,6 @@ router.post('/admin/services', requireAuth, requireRoles(...CMS_CONFIG_ROLES), a
       icon: z.enum(['globe', 'smartphone', 'layers', 'palette', 'shield']).default('globe'),
       short_description: z.string().min(5),
       description: z.string().min(10),
-      starting_price: z.coerce.number().int().min(0),
       estimated_duration: z.string().min(2).max(100),
       deliverables: z.array(z.string()).default([]),
       tech_stack: z.array(z.string()).default([]),
@@ -365,8 +424,8 @@ router.post('/admin/services', requireAuth, requireRoles(...CMS_CONFIG_ROLES), a
     const d = schema.parse(req.body);
     const slug = slugify(d.slug || d.title);
     const inserted = await query(
-      `INSERT INTO services (slug, title, category, short_description, description, icon, starting_price, estimated_duration, deliverables, tech_stack, sort_order, is_published)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+      `INSERT INTO services (slug, title, category, short_description, description, icon, estimated_duration, deliverables, tech_stack, sort_order, is_published)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
       [
         slug,
         sanitizeText(d.title),
@@ -374,7 +433,6 @@ router.post('/admin/services', requireAuth, requireRoles(...CMS_CONFIG_ROLES), a
         sanitizeText(d.short_description),
         sanitizeText(d.description),
         d.icon,
-        d.starting_price,
         sanitizeText(d.estimated_duration),
         JSON.stringify(d.deliverables.map(sanitizeText)),
         JSON.stringify(d.tech_stack.map(sanitizeText)),
@@ -397,7 +455,6 @@ router.put('/admin/services/:id', requireAuth, requireRoles(...CMS_CONFIG_ROLES)
       icon: z.enum(['globe', 'smartphone', 'layers', 'palette', 'shield']).optional(),
       short_description: z.string().min(5),
       description: z.string().min(10),
-      starting_price: z.coerce.number().int().min(0),
       estimated_duration: z.string().min(2).max(100),
       deliverables: z.array(z.string()).default([]),
       tech_stack: z.array(z.string()).default([]),
@@ -412,21 +469,19 @@ router.put('/admin/services/:id', requireAuth, requireRoles(...CMS_CONFIG_ROLES)
            icon=COALESCE($3, icon),
            short_description=$4,
            description=$5,
-           starting_price=$6,
-           estimated_duration=$7,
-           deliverables=$8,
-           tech_stack=$9,
-           sort_order=COALESCE($10, sort_order),
-           is_published=$11,
+           estimated_duration=$6,
+           deliverables=$7,
+           tech_stack=$8,
+           sort_order=COALESCE($9, sort_order),
+           is_published=$10,
            updated_at=NOW()
-       WHERE id=$12 RETURNING *`,
+       WHERE id=$11 RETURNING *`,
       [
         sanitizeText(d.title),
         d.category || null,
         d.icon || null,
         sanitizeText(d.short_description),
         sanitizeText(d.description),
-        d.starting_price,
         sanitizeText(d.estimated_duration),
         JSON.stringify(d.deliverables.map(sanitizeText)),
         JSON.stringify(d.tech_stack.map(sanitizeText)),
@@ -567,6 +622,7 @@ router.post('/admin/portfolios', requireAuth, requireRoles(...CMS_CONTENT_ROLES)
       results: z.array(z.object({ metric: z.string(), label: z.string() })).default([]),
       tech_stack: z.array(z.string()).default([]),
       cover_image: z.string().optional().default(''),
+      live_url: optionalHttpUrl,
       duration_label: z.string().optional().default(''),
       seo_title: z.string().optional().default(''),
       seo_description: z.string().optional().default(''),
@@ -577,8 +633,8 @@ router.post('/admin/portfolios', requireAuth, requireRoles(...CMS_CONTENT_ROLES)
     const slug = slugify(d.slug || d.title);
 
     const inserted = await query(
-      `INSERT INTO portfolios (slug, title, client_name, industry, category, summary, challenge, solution, results, tech_stack, cover_image, duration_label, seo_title, seo_description, is_featured, is_published)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`,
+      `INSERT INTO portfolios (slug, title, client_name, industry, category, summary, challenge, solution, results, tech_stack, cover_image, live_url, duration_label, seo_title, seo_description, is_featured, is_published)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *`,
       [
         slug,
         sanitizeText(d.title),
@@ -591,6 +647,7 @@ router.post('/admin/portfolios', requireAuth, requireRoles(...CMS_CONTENT_ROLES)
         JSON.stringify(d.results),
         JSON.stringify(d.tech_stack.map(sanitizeText)),
         d.cover_image,
+        d.live_url,
         sanitizeText(d.duration_label),
         sanitizeText(d.seo_title || d.title),
         sanitizeText(d.seo_description || d.summary),
@@ -618,6 +675,7 @@ router.put('/admin/portfolios/:id', requireAuth, requireRoles(...CMS_CONTENT_ROL
       tech_stack: z.array(z.string()).optional(),
       duration_label: z.string().optional().default(''),
       cover_image: z.string().optional().default(''),
+      live_url: optionalHttpUrl,
       is_featured: z.boolean().default(false),
       is_published: z.boolean().default(true),
     });
@@ -635,10 +693,11 @@ router.put('/admin/portfolios/:id', requireAuth, requireRoles(...CMS_CONTENT_ROL
            tech_stack=COALESCE($9::jsonb, tech_stack),
            duration_label=$10,
            cover_image=$11,
-           is_featured=$12,
-           is_published=$13,
+           live_url=$12,
+           is_featured=$13,
+           is_published=$14,
            updated_at=NOW()
-       WHERE id=$14 RETURNING *`,
+       WHERE id=$15 RETURNING *`,
       [
         sanitizeText(d.title),
         sanitizeText(d.client_name),
@@ -651,6 +710,7 @@ router.put('/admin/portfolios/:id', requireAuth, requireRoles(...CMS_CONTENT_ROL
         d.tech_stack !== undefined ? JSON.stringify(d.tech_stack.map(sanitizeText)) : null,
         sanitizeText(d.duration_label),
         d.cover_image,
+        d.live_url,
         d.is_featured,
         d.is_published,
         req.params.id,
@@ -683,18 +743,21 @@ router.post('/admin/blog', requireAuth, requireRoles(...CMS_CONTENT_ROLES), asyn
       category: z.string().min(2).max(80),
       tags: z.array(z.string()).default([]),
       cover_image: z.string().optional().default(''),
-      author_name: z.string().optional().default(req.user.name),
+      author_name: z.string().max(120).optional().default(req.user.name),
       reading_minutes: z.coerce.number().int().positive().default(5),
-      seo_title: z.string().optional().default(''),
+      seo_title: z.string().max(220).optional().default(''),
       seo_description: z.string().optional().default(''),
-      is_published: z.boolean().default(true),
+      published_at: optionalDate,
+      is_published: z.boolean().default(false),
     });
     const d = schema.parse(req.body);
     const slug = slugify(d.slug || d.title);
 
     const inserted = await query(
-      `INSERT INTO blog_posts (slug, title, excerpt, content, category, tags, cover_image, author_name, reading_minutes, seo_title, seo_description, is_published)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+      `INSERT INTO blog_posts (slug, title, excerpt, content, category, tags, cover_image, author_name, reading_minutes, seo_title, seo_description, is_published, published_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,
+         CASE WHEN $12 THEN COALESCE(NULLIF($13::text, '')::timestamptz, NOW()) ELSE NULLIF($13::text, '')::timestamptz END)
+       RETURNING *`,
       [
         slug,
         sanitizeText(d.title),
@@ -703,11 +766,12 @@ router.post('/admin/blog', requireAuth, requireRoles(...CMS_CONTENT_ROLES), asyn
         sanitizeText(d.category),
         JSON.stringify(d.tags.map(sanitizeText)),
         d.cover_image,
-        sanitizeText(d.author_name),
+        sanitizeText(d.author_name || req.user.name),
         d.reading_minutes,
         sanitizeText(d.seo_title || d.title),
         sanitizeText(d.seo_description || d.excerpt),
         d.is_published,
+        d.published_at,
       ]
     );
     res.status(201).json({ post: inserted.rows[0] });
@@ -720,17 +784,45 @@ router.put('/admin/blog/:id', requireAuth, requireRoles(...CMS_CONTENT_ROLES), a
   try {
     const schema = z.object({
       title: z.string().min(4).max(220),
+      slug: z.string().optional().default(''),
       excerpt: z.string().min(10),
       content: z.string().min(20),
       category: z.string().min(2).max(80),
+      tags: z.array(z.string()).default([]),
       cover_image: z.string().optional().default(''),
-      is_published: z.boolean().default(true),
+      author_name: z.string().max(120).optional().default(req.user.name),
+      reading_minutes: z.coerce.number().int().positive().max(120).default(5),
+      seo_title: z.string().max(220).optional().default(''),
+      seo_description: z.string().optional().default(''),
+      published_at: optionalDate,
+      is_published: z.boolean().default(false),
     });
     const d = schema.parse(req.body);
+    const slug = slugify(d.slug || d.title);
     const updated = await query(
-      `UPDATE blog_posts SET title=$1, excerpt=$2, content=$3, category=$4, cover_image=$5, is_published=$6, updated_at=NOW()
-       WHERE id=$7 RETURNING *`,
-      [sanitizeText(d.title), sanitizeText(d.excerpt), sanitizeRichText(d.content), sanitizeText(d.category), d.cover_image, d.is_published, req.params.id]
+      `UPDATE blog_posts
+       SET slug=$1, title=$2, excerpt=$3, content=$4, category=$5, tags=$6, cover_image=$7,
+           author_name=$8, reading_minutes=$9, seo_title=$10, seo_description=$11, is_published=$12,
+           published_at=CASE WHEN $12 THEN COALESCE(NULLIF($13::text, '')::timestamptz, published_at, NOW())
+                             ELSE NULLIF($13::text, '')::timestamptz END,
+           updated_at=NOW()
+       WHERE id=$14 RETURNING *`,
+      [
+        slug,
+        sanitizeText(d.title),
+        sanitizeText(d.excerpt),
+        sanitizeRichText(d.content),
+        sanitizeText(d.category),
+        JSON.stringify(d.tags.map(sanitizeText)),
+        d.cover_image,
+        sanitizeText(d.author_name || req.user.name),
+        d.reading_minutes,
+        sanitizeText(d.seo_title || d.title),
+        sanitizeText(d.seo_description || d.excerpt),
+        d.is_published,
+        d.published_at,
+        req.params.id,
+      ]
     );
     if (!updated.rows[0]) return res.status(404).json({ error: 'Artikel blog tidak ditemukan.' });
     res.json({ post: updated.rows[0] });

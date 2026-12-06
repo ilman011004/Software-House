@@ -169,7 +169,7 @@ test('Express API: endpoint publik, proteksi autentikasi 401, dan penolakan webh
   assert.equal(cfgRes.status, 200);
   assert.equal(cfgRes.json.mode, 'simulation');
 
-  // 4. Protected portal/admin/order endpoints must return 401 without session
+  // 4. Protected admin/project endpoints must return 401 without session; public guest brief validates input (400)
   const projRes = await invokeExpress(app, { method: 'GET', url: '/api/projects' });
   assert.equal(projRes.status, 401);
 
@@ -178,7 +178,7 @@ test('Express API: endpoint publik, proteksi autentikasi 401, dan penolakan webh
     url: '/api/leads/brief',
     body: { project_title: 'Test tanpa login' },
   });
-  assert.equal(briefRes.status, 401);
+  assert.equal(briefRes.status, 400);
 
   const adminRes = await invokeExpress(app, { method: 'GET', url: '/api/notifications/admin/reports' });
   assert.equal(adminRes.status, 401);

@@ -7,6 +7,7 @@ import { requireRoles, requireStaff, requireStaffAllowPending2FA } from '../src/
 import { computeMidtransSignature, verifyMidtransSignature } from '../src/utils/midtrans.js';
 import { isDueForRecurringBilling } from '../src/modules/billing/recurringService.js';
 import { buildProposalPaymentSchedule, buildProjectPaymentPlan } from '../src/utils/paymentSchedule.js';
+import { generateChatbotReply } from '../src/utils/chatbotEngine.js';
 
 function invokeExpress(app, { method = 'GET', url = '/', headers = {}, body = null } = {}) {
   return new Promise((resolve, reject) => {
@@ -246,4 +247,65 @@ test('Jadwal Pembayaran: Pilihan DP vs Lunas 100% & info kapan bayar selanjutnya
   assert.equal(fullPaidPlan.isFullyPaid, true);
   assert.equal(fullPaidPlan.remainingAmount, 0);
   assert.equal(fullPaidPlan.nextPayment, null);
+});
+
+test('Chatbot Website: Menjawab paket harga, pembayaran DP/Lunas, cara pesan & arahkan ke WhatsApp', () => {
+  const ctx = {
+    settings: { brand_name: 'KarsaKode Studio', whatsapp_number: '6281234567890', email: 'halo@karsakode.id' },
+    services: [
+      { title: 'Pembuatan Website', category: 'website', short_description: 'Company profile & toko online', estimated_duration: '7-30 hari', is_published: true },
+    ],
+    packages: [
+      { slug: 'toko-online-midtrans', name: 'Toko Online + Midtrans', category: 'website', price: 12000000, estimated_duration_label: '21-30 hari', is_published: true },
+    ],
+    portfolios: [{ slug: 'erp-logistik', title: 'Sistem ERP 18 Cabang', industry: 'Logistik', category: 'custom_system', is_published: true }],
+    clients: [{ name: 'PT Logistik Cepat', is_published: true }],
+  };
+
+  const priceRes = generateChatbotReply({ ...ctx, message: 'berapa harga toko online?' });
+  assert.equal(priceRes.intent, 'pricing');
+  assert.match(priceRes.reply, /Toko Online/);
+  assert.equal(priceRes.items[0].to, '/pesan/toko-online-midtrans');
+  assert.match(priceRes.whatsappUrl, /https:\/\/wa\.me\/6281234567890/);
+
+  const flowRes = generateChatbotReply({ ...ctx, message: 'bagaimana cara pesan?' });
+  assert.equal(flowRes.intent, 'order_flow');
+  assert.match(flowRes.reply, /WhatsApp/);
+
+  const dpRes = generateChatbotReply({ ...ctx, message: 'bisa dp dulu?' });
+  assert.equal(dpRes.intent, 'payment');
+  assert.match(dpRes.reply, /DP 40%/);
+
+  const fallbackRes = generateChatbotReply({ ...ctx, message: 'integrasi alat IoT pabrik khusus' });
+  assert.equal(fallbackRes.intent, 'fallback');
+  assert.equal(fallbackRes.showWhatsAppCta, true);
+});
+
+test('Pembayaran Publik & Manual: Simulasi publik diblokir di produksi (403), token cacat ditolak (404), mark-paid wajib login (401)', async () => {
+  const prevNodeEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
+  try {
+    const app = createApp();
+    const simRes = await invokeExpress(app, {
+      method: 'POST',
+      url: '/api/billing/public/abcdef0123456789abcdef0123456789abcd/simulate-payment',
+      body: { payment_type: 'qris', outcome: 'settlement' },
+    });
+    assert.equal(simRes.status, 403);
+
+    const badTokenRes = await invokeExpress(app, {
+      method: 'GET',
+      url: '/api/billing/public/invalid-token!',
+    });
+    assert.equal(badTokenRes.status, 404);
+
+    const unauthMarkPaid = await invokeExpress(app, {
+      method: 'POST',
+      url: '/api/billing/admin/invoices/00000000-0000-0000-0000-000000000000/mark-paid',
+      body: { payment_method: 'transfer_bank' },
+    });
+    assert.equal(unauthMarkPaid.status, 401);
+  } finally {
+    process.env.NODE_ENV = prevNodeEnv;
+  }
 });

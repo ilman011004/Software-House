@@ -15,7 +15,14 @@ const PAYMENT_METHODS = [
  * - Jika MIDTRANS_SERVER_KEY & CLIENT_KEY dikonfigurasi -> memanggil window.snap.pay(token) resmi Midtrans.
  * - Jika belum dikonfigurasi -> menampilkan Simulasi Midtrans Sandbox yang menembak webhook SHA-512 asli ke backend.
  */
-export function MidtransCheckoutModal({ isOpen, onClose, invoice, midtrans, onPaymentSuccess }) {
+export function MidtransCheckoutModal({
+  isOpen,
+  onClose,
+  invoice,
+  midtrans,
+  onPaymentSuccess,
+  simulateEndpoint = '/api/billing/simulate-midtrans-payment',
+}) {
   const [selectedMethod, setSelectedMethod] = useState('qris');
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState('');
@@ -81,7 +88,7 @@ export function MidtransCheckoutModal({ isOpen, onClose, invoice, midtrans, onPa
     setProcessing(true);
     setError('');
     try {
-      await api.post('/api/billing/simulate-midtrans-payment', {
+      await api.post(simulateEndpoint, {
         order_id: invoice.order_id,
         payment_type: selectedMethod,
         outcome,

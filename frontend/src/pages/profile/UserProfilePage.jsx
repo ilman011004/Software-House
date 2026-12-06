@@ -198,26 +198,81 @@ export function UserProfilePage() {
               transition={{ duration: 0.25, ease: EASE_PREMIUM }}
             >
               {/* TAB 1: PESANAN & PROGRES PROYEK */}
-              {activeTab === 'pesanan' && (
+              {activeTab === 'pesanan' && (() => {
+                const pendingProposal = data.pendingProposals?.[0] || null;
+                const unpaidInvoice = (data.invoices || []).find((i) => ['belum_dibayar', 'menunggu_pembayaran'].includes(i.status)) || null;
+                const reviewProject = (data.projects || []).find((p) => p.status === 'menunggu_review') || null;
+                const waitingOrders = (data.orders || []).filter((o) => o.status === 'baru');
+                const otherOrders = (data.orders || []).filter((o) => o.status !== 'baru');
+
+                return (
                 <div className="space-y-8">
-                  {(data.stats.pendingProposals > 0 || data.stats.unpaidInvoicesCount > 0) && (
-                    <div className="flex flex-col justify-between gap-3 rounded-2xl border border-brand-200 bg-[#FAF7F2] p-4 sm:flex-row sm:items-center">
-                      <p className="text-xs font-semibold text-[#1F1610]">
-                        Anda memiliki{' '}
-                        {data.stats.pendingProposals > 0 && <strong>{data.stats.pendingProposals} penawaran siap disetujui</strong>}
-                        {data.stats.pendingProposals > 0 && data.stats.unpaidInvoicesCount > 0 && ' dan '}
-                        {data.stats.unpaidInvoicesCount > 0 && <strong>{data.stats.unpaidInvoicesCount} tagihan menunggu pembayaran</strong>}.
-                      </p>
-                      <button type="button" onClick={() => setTab('tagihan')} className="btn-primary shrink-0 px-4 py-2 text-xs">
-                        Lihat Penawaran &amp; Tagihan <ArrowRight className="h-3.5 w-3.5" />
-                      </button>
+                  {/* Kartu Panduan "Langkah Anda Saat Ini" — 1 klik langsung ke tindakan penting */}
+                  {pendingProposal ? (
+                    <div className="flex flex-col justify-between gap-4 rounded-2xl border border-brand-300 bg-[#FAF7F2] p-5 sm:flex-row sm:items-center shadow-sm">
+                      <div>
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-brand-700">Perlu Persetujuan Anda</p>
+                        <p className="mt-0.5 text-sm font-extrabold text-[#1F1610]">
+                          Penawaran "{pendingProposal.title}" ({formatIDR(pendingProposal.total_price)}) siap ditinjau
+                        </p>
+                        <p className="mt-0.5 text-xs text-slate-600">
+                          Pilih pembayaran DP atau Lunas 100%, lalu setujui untuk menerbitkan Kontrak PDF otomatis.
+                        </p>
+                      </div>
+                      <Link to={`/penawaran/${pendingProposal.share_token}`} className="btn-primary shrink-0 px-5 py-2.5 text-xs">
+                        Tinjau &amp; Setujui <ArrowRight className="h-3.5 w-3.5" />
+                      </Link>
                     </div>
-                  )}
+                  ) : unpaidInvoice ? (
+                    <div className="flex flex-col justify-between gap-4 rounded-2xl border border-amber-300 bg-amber-50/80 p-5 sm:flex-row sm:items-center shadow-sm">
+                      <div>
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-amber-800">Tagihan Menunggu Pembayaran</p>
+                        <p className="mt-0.5 text-sm font-extrabold text-[#1F1610]">
+                          {unpaidInvoice.description} — <span className="tabular-nums text-brand-700">{formatIDR(unpaidInvoice.amount)}</span>
+                        </p>
+                        <p className="mt-0.5 text-xs text-amber-900">
+                          Batas bayar: <strong>{formatDateID(unpaidInvoice.due_date)}</strong> • Bisa langsung bayar lewat Midtrans dari sini.
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 flex-wrap gap-2">
+                        <button type="button" onClick={() => handlePayClick(unpaidInvoice.id)} className="btn-primary px-5 py-2.5 text-xs">
+                          <CreditCard className="h-3.5 w-3.5" /> Bayar Sekarang
+                        </button>
+                        <button type="button" onClick={() => setTab('tagihan')} className="btn-secondary px-4 py-2.5 text-xs">
+                          Lihat Semua Tagihan
+                        </button>
+                      </div>
+                    </div>
+                  ) : reviewProject ? (
+                    <div className="flex flex-col justify-between gap-4 rounded-2xl border border-brand-300 bg-[#FAF7F2] p-5 sm:flex-row sm:items-center shadow-sm">
+                      <div>
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-brand-700">Hasil Pengerjaan Siap Dicek</p>
+                        <p className="mt-0.5 text-sm font-extrabold text-[#1F1610]">
+                          Proyek "{reviewProject.title}" menunggu persetujuan Anda
+                        </p>
+                        <p className="mt-0.5 text-xs text-slate-600">
+                          Periksa hasil tahap terbaru, lalu klik Setujui atau kirim catatan revisi.
+                        </p>
+                      </div>
+                      <Link to={`/profil/proyek/${reviewProject.id}`} className="btn-primary shrink-0 px-5 py-2.5 text-xs">
+                        Periksa &amp; ACC Hasil <ArrowRight className="h-3.5 w-3.5" />
+                      </Link>
+                    </div>
+                  ) : waitingOrders.length > 0 ? (
+                    <div className="rounded-2xl border border-slate-200 bg-[#FAF7F2] p-4 text-xs text-slate-700">
+                      <p className="font-extrabold text-[#1F1610]">
+                        {waitingOrders.length} pesanan baru Anda sedang ditinjau tim kami
+                      </p>
+                      <p className="mt-0.5 text-slate-600">
+                        Setelah tim menyetujui pesanan Anda, proyek, dokumen Kontrak PDF, dan tagihan pembayaran akan otomatis muncul di halaman ini.
+                      </p>
+                    </div>
+                  ) : null}
 
                   {/* Proyek Aktif / Berjalan */}
                   <div>
                     <h2 className="text-base font-extrabold text-[#1F1610]">
-                      Proyek Berjalan &amp; Selesai ({data.projects.length})
+                      Proyek Anda ({data.projects.length})
                     </h2>
                     {data.projects.length === 0 ? (
                       <div className="card mt-3 p-10 text-center">
@@ -230,89 +285,103 @@ export function UserProfilePage() {
                       </div>
                     ) : (
                       <div className="mt-4 grid gap-4 md:grid-cols-2">
-                        {data.projects.map((p) => (
-                          <Link
+                        {data.projects.map((p) => {
+                          const projUnpaidInv = (data.invoices || []).find(
+                            (inv) => inv.project_id === p.id && ['belum_dibayar', 'menunggu_pembayaran'].includes(inv.status)
+                          );
+                          return (
+                          <div
                             key={p.id}
-                            to={`/profil/proyek/${p.id}`}
-                            className="card p-5 transition hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-md"
+                            className="card flex flex-col justify-between p-5 transition hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-md"
                           >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-mono text-xs font-bold text-brand-700">{p.project_code}</span>
-                              <StatusBadge status={p.status} />
-                            </div>
-                            <h3 className="mt-2 text-base font-extrabold text-[#1F1610]">{p.title}</h3>
-                            <p className="mt-1 text-xs text-slate-500">
-                              {CATEGORY_LABELS[p.category] || p.category} • Nilai:{' '}
-                              <strong className="tabular-nums text-slate-800">{formatIDR(p.total_value)}</strong>
-                            </p>
-                            <div className="mt-4">
-                              <div className="flex justify-between text-xs font-semibold text-slate-700">
-                                <span>Progres Pengerjaan</span>
-                                <span className="tabular-nums">{p.progress_percent}%</span>
+                            <Link to={`/profil/proyek/${p.id}`} className="block">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-mono text-xs font-bold text-brand-700">{p.project_code}</span>
+                                <StatusBadge status={p.status} />
                               </div>
-                              <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100">
-                                <div className="h-full rounded-full bg-brand-700" style={{ width: `${p.progress_percent}%` }} />
+                              <h3 className="mt-2 text-base font-extrabold text-[#1F1610] hover:text-brand-700">{p.title}</h3>
+                              <p className="mt-1 text-xs text-slate-500">
+                                {CATEGORY_LABELS[p.category] || p.category} • Nilai:{' '}
+                                <strong className="tabular-nums text-slate-800">{formatIDR(p.total_value)}</strong>
+                              </p>
+                              <div className="mt-4">
+                                <div className="flex justify-between text-xs font-semibold text-slate-700">
+                                  <span>Progres Pengerjaan</span>
+                                  <span className="tabular-nums">{p.progress_percent}%</span>
+                                </div>
+                                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100">
+                                  <div className="h-full rounded-full bg-brand-700" style={{ width: `${p.progress_percent}%` }} />
+                                </div>
                               </div>
-                            </div>
-                            {p.paymentPlan && (
-                              <div
-                                className={`mt-3 flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-[11px] ${
-                                  p.paymentPlan.isFullyPaid
-                                    ? 'bg-emerald-50 text-emerald-800'
-                                    : 'bg-[#FAF7F2] text-[#1F1610] border border-brand-200/70'
-                                }`}
-                              >
-                                {p.paymentPlan.isFullyPaid ? (
-                                  <span className="font-bold">Pembayaran Lunas 100%</span>
-                                ) : p.paymentPlan.nextPayment ? (
-                                  <span className="truncate">
-                                    <strong className="text-brand-700">Bayar selanjutnya:</strong>{' '}
-                                    {p.paymentPlan.nextPayment.shortLabel} ({formatIDR(p.paymentPlan.nextPayment.amount)})
-                                    {(p.paymentPlan.nextPayment.dueDate || p.paymentPlan.nextPayment.estimatedDate)
-                                      ? ` • ${formatDateID(p.paymentPlan.nextPayment.dueDate || p.paymentPlan.nextPayment.estimatedDate)}`
-                                      : ''}
-                                  </span>
-                                ) : null}
-                              </div>
-                            )}
-                            <div className="mt-4 flex items-center justify-between text-xs text-slate-500">
+                              {p.paymentPlan && (
+                                <div
+                                  className={`mt-3 flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-[11px] ${
+                                    p.paymentPlan.isFullyPaid
+                                      ? 'bg-emerald-50 text-emerald-800'
+                                      : 'bg-[#FAF7F2] text-[#1F1610] border border-brand-200/70'
+                                  }`}
+                                >
+                                  {p.paymentPlan.isFullyPaid ? (
+                                    <span className="font-bold">Pembayaran Lunas 100%</span>
+                                  ) : p.paymentPlan.nextPayment ? (
+                                    <span className="truncate">
+                                      <strong className="text-brand-700">Bayar selanjutnya:</strong>{' '}
+                                      {p.paymentPlan.nextPayment.shortLabel} ({formatIDR(p.paymentPlan.nextPayment.amount)})
+                                      {(p.paymentPlan.nextPayment.dueDate || p.paymentPlan.nextPayment.estimatedDate)
+                                        ? ` • ${formatDateID(p.paymentPlan.nextPayment.dueDate || p.paymentPlan.nextPayment.estimatedDate)}`
+                                        : ''}
+                                    </span>
+                                  ) : null}
+                                </div>
+                              )}
+                            </Link>
+                            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500">
                               <span className="inline-flex items-center gap-1">
                                 <Clock className="h-3.5 w-3.5" />Target: {formatDateID(p.target_end_date)}
                               </span>
-                              <span className="font-bold text-brand-700">Lihat Tahap &amp; File →</span>
+                              <div className="flex flex-wrap items-center gap-2">
+                                {projUnpaidInv && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handlePayClick(projUnpaidInv.id)}
+                                    className="inline-flex items-center gap-1 rounded-full bg-brand-700 px-3 py-1 text-[11px] font-bold text-white hover:bg-brand-800"
+                                  >
+                                    <CreditCard className="h-3 w-3" /> Bayar
+                                  </button>
+                                )}
+                                {p.contract && (
+                                  <a
+                                    href={`/api/projects/${p.id}/contracts/${p.contract.id}/download`}
+                                    className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
+                                  >
+                                    <Download className="h-3 w-3" /> Kontrak PDF
+                                  </a>
+                                )}
+                                <Link to={`/profil/proyek/${p.id}`} className="font-bold text-brand-700 hover:underline">
+                                  Pantau →
+                                </Link>
+                              </div>
                             </div>
-                          </Link>
-                        ))}
+                          </div>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
 
-                  {/* Riwayat Pengajuan Pesanan — hanya tampil jika ada data pengajuan */}
-                  {data.orders && data.orders.length > 0 && (
+                  {/* Pesanan Menunggu Konfirmasi Tim */}
+                  {waitingOrders.length > 0 && (
                     <div>
                       <h2 className="text-base font-extrabold text-[#1F1610]">
-                        Riwayat Pengajuan Pesanan ({data.orders.length})
+                        Pesanan Menunggu Konfirmasi ({waitingOrders.length})
                       </h2>
                       <div className="mt-3 space-y-3">
-                        {data.orders.map((ord) => (
+                        {waitingOrders.map((ord) => (
                           <div key={ord.id} className="card flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center">
                             <div>
                               <div className="flex flex-wrap items-center gap-2">
                                 <span className="font-mono text-xs font-bold text-brand-700">{ord.lead_code}</span>
-                                <StatusBadge
-                                  status={ord.status}
-                                  labelOverride={
-                                    ord.status === 'baru'
-                                      ? 'Menunggu Konfirmasi Tim'
-                                      : ord.status === 'dihubungi'
-                                      ? 'Sedang Diskusi Tim'
-                                      : ord.status === 'penawaran'
-                                      ? 'Penawaran Siap Ditinjau'
-                                      : ord.status === 'menang'
-                                      ? 'Masuk Pengerjaan'
-                                      : 'Dibatalkan'
-                                  }
-                                />
+                                <StatusBadge status={ord.status} labelOverride="Menunggu Konfirmasi Tim" />
                                 <span
                                   className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                                     ord.payment_preference === 'lunas'
@@ -344,66 +413,53 @@ export function UserProfilePage() {
                       </div>
                     </div>
                   )}
+
+                  {/* Riwayat Pesanan Lainnya dilipat rapi agar tidak menduplikasi kartu Proyek di atas */}
+                  {otherOrders.length > 0 && (
+                    <details className="rounded-2xl border border-slate-200 bg-white p-4">
+                      <summary className="cursor-pointer text-xs font-bold text-slate-600 hover:text-[#1F1610]">
+                        Lihat riwayat pengajuan pesanan sebelumnya ({otherOrders.length})
+                      </summary>
+                      <div className="mt-3 space-y-2.5">
+                        {otherOrders.map((ord) => (
+                          <div key={ord.id} className="flex flex-col justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/70 p-4 sm:flex-row sm:items-center">
+                            <div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-mono text-xs font-bold text-brand-700">{ord.lead_code}</span>
+                                <StatusBadge
+                                  status={ord.status}
+                                  labelOverride={
+                                    ord.status === 'penawaran'
+                                      ? 'Penawaran Siap Ditinjau'
+                                      : ord.status === 'menang'
+                                      ? 'Masuk Pengerjaan'
+                                      : ord.status === 'selesai'
+                                      ? 'Pesanan Selesai'
+                                      : ord.status === 'kalah'
+                                      ? 'Dibatalkan'
+                                      : 'Pesanan'
+                                  }
+                                />
+                                <span className="text-xs text-slate-400">{formatDateID(ord.created_at)}</span>
+                              </div>
+                              <p className="mt-1 text-sm font-bold text-[#1F1610]">{ord.project_title}</p>
+                            </div>
+                            {ord.estimated_min_price && (
+                              <p className="tabular-nums text-xs font-bold text-slate-700">{formatIDR(ord.estimated_min_price)}</p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  )}
                 </div>
-              )}
+                );
+              })()}
 
               {/* TAB 2: PENAWARAN & TAGIHAN MIDTRANS */}
               {activeTab === 'tagihan' && (
                 <div className="space-y-8">
-                  {/* Jadwal Pembayaran Proyek & Info Kapan Harus Bayar Selanjutnya */}
-                  {data.projects?.some((p) => p.paymentPlan) && (
-                    <div>
-                      <h2 className="flex items-center gap-2 text-base font-extrabold text-[#1F1610]">
-                        <CalendarClock className="h-4 w-4 text-brand-700" /> Jadwal Pembayaran Proyek
-                      </h2>
-                      <p className="mt-0.5 text-xs text-slate-500">
-                        Pantau skema pembayaran (DP bertahap vs Lunas 100%) dan kapan tahap pembayaran berikutnya dijadwalkan.
-                      </p>
-                      <div className="mt-3 space-y-4">
-                        {data.projects
-                          .filter((p) => p.paymentPlan)
-                          .map((p) => (
-                            <PaymentScheduleCard
-                              key={p.id}
-                              projectCode={p.project_code}
-                              projectTitle={p.title}
-                              paymentPlan={p.paymentPlan}
-                              onPayInvoice={handlePayClick}
-                            />
-                          ))}
-                      </div>
-                    </div>
-                  )}
-
-                  <div>
-                    <h2 className="flex items-center gap-2 text-base font-extrabold text-[#1F1610]">
-                      <FileText className="h-4 w-4 text-brand-700" /> Penawaran Resmi ({data.proposals?.length || 0})
-                    </h2>
-                    {!data.proposals || data.proposals.length === 0 ? (
-                      <div className="card mt-3 p-6 text-center text-xs text-slate-500">Belum ada dokumen penawaran resmi.</div>
-                    ) : (
-                      <div className="mt-3 space-y-3">
-                        {data.proposals.map((p) => (
-                          <div key={p.id} className="card flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center">
-                            <div>
-                              <div className="flex items-center gap-2">
-                                <span className="font-mono text-xs font-bold text-brand-700">{p.proposal_number}</span>
-                                <StatusBadge status={p.status} />
-                              </div>
-                              <p className="mt-1 text-sm font-extrabold text-[#1F1610]">{p.title}</p>
-                              <p className="text-xs text-slate-500">
-                                Nilai: <strong className="tabular-nums text-slate-900">{formatIDR(p.total_price)}</strong> • Berlaku s/d {formatDateID(p.valid_until)}
-                              </p>
-                            </div>
-                            <Link to={`/penawaran/${p.share_token}`} className="btn-primary shrink-0 px-4 py-2 text-xs">
-                              {p.status === 'terkirim' ? 'Tinjau & Setujui' : 'Lihat Dokumen'} <ArrowRight className="h-3.5 w-3.5" />
-                            </Link>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
+                  {/* 1. Tagihan & Pembayaran paling atas agar langsung ketemu */}
                   <div>
                     <h2 className="flex items-center gap-2 text-base font-extrabold text-[#1F1610]">
                       <CreditCard className="h-4 w-4 text-brand-700" /> Tagihan &amp; Pembayaran ({data.invoices?.length || 0})
@@ -415,7 +471,12 @@ export function UserProfilePage() {
                         {data.invoices.map((inv) => {
                           const payable = ['belum_dibayar', 'menunggu_pembayaran'].includes(inv.status);
                           return (
-                            <div key={inv.id} className="card flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center">
+                            <div
+                              key={inv.id}
+                              className={`card flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center ${
+                                payable ? 'border-amber-300 bg-amber-50/30' : ''
+                              }`}
+                            >
                               <div className="space-y-1">
                                 <div className="flex flex-wrap items-center gap-2">
                                   <span className="font-mono text-xs font-bold text-brand-700">{inv.invoice_number}</span>
@@ -450,6 +511,100 @@ export function UserProfilePage() {
                       </div>
                     )}
                   </div>
+
+                  {/* 2. Penawaran Resmi (hanya tampil bila memang ada penawaran) */}
+                  {data.proposals && data.proposals.length > 0 && (
+                    <div>
+                      <h2 className="flex items-center gap-2 text-base font-extrabold text-[#1F1610]">
+                        <FileText className="h-4 w-4 text-brand-700" /> Penawaran Resmi ({data.proposals.length})
+                      </h2>
+                      <div className="mt-3 space-y-3">
+                        {data.proposals.map((p) => (
+                          <div key={p.id} className="card flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center">
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono text-xs font-bold text-brand-700">{p.proposal_number}</span>
+                                <StatusBadge status={p.status} />
+                              </div>
+                              <p className="mt-1 text-sm font-extrabold text-[#1F1610]">{p.title}</p>
+                              <p className="text-xs text-slate-500">
+                                Nilai: <strong className="tabular-nums text-slate-900">{formatIDR(p.total_price)}</strong> • Berlaku s/d {formatDateID(p.valid_until)}
+                              </p>
+                            </div>
+                            <Link to={`/penawaran/${p.share_token}`} className="btn-primary shrink-0 px-4 py-2 text-xs">
+                              {p.status === 'terkirim' ? 'Tinjau & Setujui' : 'Lihat Dokumen'} <ArrowRight className="h-3.5 w-3.5" />
+                            </Link>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 3. Jadwal Pembayaran Proyek & Info Kapan Harus Bayar Selanjutnya */}
+                  {data.projects?.some((p) => p.paymentPlan) && (
+                    <div>
+                      <h2 className="flex items-center gap-2 text-base font-extrabold text-[#1F1610]">
+                        <CalendarClock className="h-4 w-4 text-brand-700" /> Jadwal Pembayaran Proyek
+                      </h2>
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        Ringkasan progres pembayaran (DP bertahap vs Lunas 100%) dan kapan tahap pembayaran berikutnya dijadwalkan.
+                      </p>
+                      <div className="mt-3 space-y-4">
+                        {data.projects
+                          .filter((p) => p.paymentPlan)
+                          .map((p) => (
+                            <PaymentScheduleCard
+                              key={p.id}
+                              projectCode={p.project_code}
+                              projectTitle={p.title}
+                              paymentPlan={p.paymentPlan}
+                              onPayInvoice={handlePayClick}
+                            />
+                          ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 4. Dokumen Kontrak Resmi (PDF) */}
+                  {data.contracts && data.contracts.length > 0 && (
+                    <div>
+                      <h2 className="flex items-center gap-2 text-base font-extrabold text-[#1F1610]">
+                        <FileText className="h-4 w-4 text-emerald-700" /> Dokumen Kontrak Resmi ({data.contracts.length})
+                      </h2>
+                      <div className="mt-3 space-y-3">
+                        {data.contracts.map((c) => (
+                          <div
+                            key={c.id}
+                            className="card flex flex-col justify-between gap-3 border-emerald-200/80 bg-emerald-50/40 p-5 sm:flex-row sm:items-center"
+                          >
+                            <div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-mono text-xs font-bold text-emerald-800">{c.contract_number}</span>
+                                {c.project_code && (
+                                  <span className="rounded-full bg-white px-2.5 py-0.5 font-mono text-[10px] font-bold text-slate-600 border border-slate-200">
+                                    {c.project_code}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="mt-1 text-sm font-extrabold text-[#1F1610]">
+                                {c.project_title || 'Kontrak Kerja Sama Proyek'}
+                              </p>
+                              <p className="text-xs text-slate-600">
+                                Disetujui pada {formatDateID(c.signed_at)}
+                                {c.total_value ? ` • Nilai Kontrak: ${formatIDR(c.total_value)}` : ''}
+                              </p>
+                            </div>
+                            <a
+                              href={`/api/projects/${c.project_id}/contracts/${c.id}/download`}
+                              className="btn-primary shrink-0 px-4 py-2 text-xs"
+                            >
+                              <Download className="h-3.5 w-3.5" /> Unduh Kontrak PDF
+                            </a>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Code2, LogOut, Menu, X, ExternalLink } from 'lucide-react';
+import { LogOut, Menu, X, ExternalLink } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useSite } from '../../context/SiteContext';
+import { BrandLogo } from '../ui/BrandLogo';
 
 export function DashboardShell({ title, subtitle, navItems, badgeLabel }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -12,7 +13,7 @@ export function DashboardShell({ title, subtitle, navItems, badgeLabel }) {
 
   const handleLogout = async () => {
     await logout();
-    navigate('/masuk');
+    navigate('/admin/login');
   };
 
   const sidebarContent = (
@@ -20,9 +21,7 @@ export function DashboardShell({ title, subtitle, navItems, badgeLabel }) {
       <div>
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
           <Link to="/" className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-700 text-white shadow-sm">
-              <Code2 className="h-4 w-4" />
-            </span>
+            <BrandLogo size="sm" variant="dark" />
             <div>
               <p className="text-sm font-extrabold text-white">{settings.brand_name}</p>
               <p className="text-[10px] font-semibold uppercase tracking-wider text-brand-300">{badgeLabel}</p>

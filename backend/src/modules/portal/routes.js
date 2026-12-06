@@ -14,11 +14,20 @@ const router = Router();
 // GET /api/portal/summary — Client profile overview (pesanan/biodata, proyek, tagihan, penawaran, pesan)
 router.get('/summary', requireAuth, async (req, res, next) => {
   try {
-    const [leads, projects, invoices, proposals, tickets, referrals] = await Promise.all([
+    const [leads, projects, invoices, proposals, contractsRes, tickets, referrals] = await Promise.all([
       query('SELECT * FROM leads WHERE user_id = $1 OR LOWER(email) = LOWER($2) ORDER BY created_at DESC', [req.user.id, req.user.email]),
       query('SELECT id, project_code, proposal_id, title, category, status, progress_percent, total_value, start_date, target_end_date, created_at FROM projects WHERE client_id = $1 ORDER BY updated_at DESC', [req.user.id]),
       query('SELECT id, project_id, invoice_number, order_id, description, amount, status, due_date, paid_at, invoice_type, midtrans_payment_type, receipt_pdf_path FROM invoices WHERE client_id = $1 ORDER BY created_at DESC', [req.user.id]),
       query('SELECT id, proposal_number, share_token, title, total_price, dp_percentage, termin_percentage, pelunasan_percentage, milestones_plan, status, valid_until, duration_days FROM proposals WHERE client_id = $1 OR LOWER(client_email) = LOWER($2) ORDER BY created_at DESC', [req.user.id, req.user.email]),
+      query(
+        `SELECT c.id, c.contract_number, c.project_id, c.proposal_id, c.signed_by_name, c.signed_at, c.created_at,
+                p.project_code, p.title AS project_title, p.total_value
+         FROM contracts c
+         LEFT JOIN projects p ON p.id = c.project_id
+         WHERE c.client_id = $1
+         ORDER BY c.created_at DESC`,
+        [req.user.id]
+      ),
       query("SELECT id, ticket_code, subject, category, status, updated_at FROM tickets WHERE client_id = $1 ORDER BY updated_at DESC LIMIT 20", [req.user.id]),
       query('SELECT * FROM referrals WHERE referrer_user_id = $1 ORDER BY created_at DESC', [req.user.id]),
     ]);
@@ -27,18 +36,25 @@ router.get('/summary', requireAuth, async (req, res, next) => {
     const milestonesRes =
       projectIds.length > 0
         ? await query(
-            'SELECT id, project_id, order_index, title, status, due_date FROM milestones WHERE project_id = ANY($1::uuid[]) ORDER BY order_index ASC',
+            'SELECT id, project_id, order_index, title, status, due_date FROM milestones WHERE project_id = ANY($1::uuid[]) AND archived_at IS NULL ORDER BY order_index ASC',
             [projectIds]
           )
         : { rows: [] };
 
     const proposalById = new Map(proposals.rows.map((p) => [p.id, p]));
+    const contractByProjectId = new Map();
+    for (const c of contractsRes.rows) {
+      if (c.project_id && !contractByProjectId.has(c.project_id)) {
+        contractByProjectId.set(c.project_id, c);
+      }
+    }
     const projectsWithPaymentPlan = projects.rows.map((proj) => {
       const projMilestones = milestonesRes.rows.filter((m) => m.project_id === proj.id);
       const projInvoices = invoices.rows.filter((inv) => inv.project_id === proj.id);
       const linkedProposal = proj.proposal_id ? proposalById.get(proj.proposal_id) || null : null;
       return {
         ...proj,
+        contract: contractByProjectId.get(proj.id) || null,
         paymentPlan: buildProjectPaymentPlan({
           project: proj,
           proposal: linkedProposal,
@@ -51,6 +67,10 @@ router.get('/summary', requireAuth, async (req, res, next) => {
     const unpaidTotal = invoices.rows
       .filter((i) => ['belum_dibayar', 'menunggu_pembayaran'].includes(i.status))
       .reduce((acc, i) => acc + Number(i.amount), 0);
+    const orders = leads.rows.map((lead) => ({
+      ...lead,
+      status: lead.status === 'dihubungi' ? 'baru' : lead.status,
+    }));
 
     res.json({
       stats: {
@@ -62,8 +82,9 @@ router.get('/summary', requireAuth, async (req, res, next) => {
         unpaidTotal,
         openTickets: tickets.rows.filter((t) => t.status !== 'selesai').length,
       },
-      orders: leads.rows,
+      orders,
       projects: projectsWithPaymentPlan,
+      contracts: contractsRes.rows,
       invoices: invoices.rows,
       recentInvoices: invoices.rows.slice(0, 5),
       proposals: proposals.rows,

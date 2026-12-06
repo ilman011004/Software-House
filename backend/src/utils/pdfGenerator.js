@@ -59,10 +59,14 @@ export async function generateContractPdf({
     // Pasal 1: Lingkup
     doc.fontSize(11).fillColor('#0F172A').text('PASAL 1 — LINGKUP PEKERJAAN');
     doc.fontSize(10).fillColor('#334155').text(`Judul Proyek: ${proposal.title}`);
-    doc.text(`Referensi Penawaran: ${proposal.proposal_number}`);
-    doc.text(`Estimasi Durasi: ${proposal.duration_days} hari kalender sejak pembayaran DP terverifikasi.`);
+    if (proposal.proposal_number) {
+      doc.text(`Referensi Penawaran: ${proposal.proposal_number}`);
+    } else if (proposal.reference_code) {
+      doc.text(`Referensi Pesanan: ${proposal.reference_code}`);
+    }
+    doc.text(`Estimasi Durasi: ${proposal.duration_days || 30} hari kalender sejak pesanan disetujui.`);
     doc.moveDown(0.4);
-    doc.text(`Ringkasan Lingkup: ${proposal.scope_summary}`);
+    doc.text(`Ringkasan Lingkup: ${proposal.scope_summary || 'Sesuai spesifikasi pesanan dan tahapan pengerjaan yang disepakati.'}`);
     doc.moveDown(0.4);
 
     const deliverables = Array.isArray(proposal.deliverables) ? proposal.deliverables : [];
@@ -88,9 +92,9 @@ export async function generateContractPdf({
     doc.fontSize(10).fillColor('#334155');
     doc.text(`Total Nilai Proyek: ${formatIDR(proposal.total_price)} (belum termasuk PPN/biaya Midtrans bila berlaku).`);
     if (Number(proposal.dp_percentage) >= 100) {
-      doc.text(`• Pembayaran Penuh (Lunas 100%): ${formatIDR(proposal.total_price)} (dibayar di awal sebelum pengerjaan dimulai — tanpa tagihan lanjutan).`);
+      doc.text(`• Pembayaran Penuh (Lunas 100%): ${formatIDR(proposal.total_price)} (ditagihkan di awal sesuai tenggat — tanpa tagihan lanjutan). Pengerjaan dimulai setelah pesanan disetujui.`);
     } else {
-      doc.text(`• Tahap 1 — Uang Muka (DP ${proposal.dp_percentage}%): ${formatIDR(dpAmount)} (pengerjaan dimulai setelah DP lunas)`);
+      doc.text(`• Tahap 1 — Uang Muka (DP ${proposal.dp_percentage}%): ${formatIDR(dpAmount)} (dibayar sesuai tenggat; pengerjaan dimulai setelah pesanan disetujui)`);
       if (Number(proposal.termin_percentage) > 0) {
         doc.text(`• Tahap 2 — Termin (${proposal.termin_percentage}%): ${formatIDR(terminAmount)} (saat milestone pengembangan inti disetujui klien)`);
       }
@@ -126,6 +130,18 @@ export async function generateContractPdf({
   });
 }
 
+const PAYMENT_METHOD_LABELS = {
+  qris: 'QRIS (Midtrans)',
+  bank_transfer: 'Virtual Account / Transfer Bank (Midtrans)',
+  gopay: 'GoPay / E-Wallet (Midtrans)',
+  credit_card: 'Kartu Kredit / Debit (Midtrans)',
+  cstore: 'Gerai Retail (Midtrans)',
+  transfer_bank: 'Transfer Bank (Konfirmasi Admin)',
+  qris_manual: 'QRIS (Konfirmasi Admin)',
+  ewallet_manual: 'E-Wallet (Konfirmasi Admin)',
+  tunai: 'Tunai / Cash (Konfirmasi Admin)',
+};
+
 /**
  * Generate Bukti Pembayaran / Invoice PDF
  */
@@ -134,6 +150,12 @@ export async function generateReceiptPdf({ invoice, client, project }) {
   ensureDir(receiptsDir);
   const fileName = `KWITANSI-${invoice.invoice_number.replace(/[^a-zA-Z0-9-_]/g, '_')}.pdf`;
   const filePath = path.join(receiptsDir, fileName);
+
+  const isManual = invoice.midtrans_transaction_status === 'manual_settlement';
+  const methodLabel =
+    PAYMENT_METHOD_LABELS[invoice.midtrans_payment_type] ||
+    invoice.midtrans_payment_type ||
+    (isManual ? 'Transfer Bank (Manual)' : 'Midtrans');
 
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', margin: 50 });
@@ -146,13 +168,15 @@ export async function generateReceiptPdf({ invoice, client, project }) {
 
     doc.fontSize(15).fillColor('#059669').text('BUKTI PEMBAYARAN RESMI (LUNAS)');
     doc.fontSize(10).fillColor('#334155').text(`Nomor Invoice: ${invoice.invoice_number}`);
-    doc.text(`Order ID Midtrans: ${invoice.order_id}`);
+    doc.text(`${isManual ? 'Referensi Pembayaran' : 'Order ID Midtrans'}: ${isManual ? (invoice.midtrans_transaction_id || invoice.order_id) : invoice.order_id}`);
     doc.text(`Tanggal Bayar: ${formatDateID(invoice.paid_at || new Date())}`);
     doc.moveDown(1);
 
     doc.fontSize(11).fillColor('#0F172A').text('Ditagihkan Kepada:');
     doc.fontSize(10).fillColor('#334155').text(`${client.name}${client.company_name ? ` — ${client.company_name}` : ''}`);
-    doc.text(`Email: ${client.email}`);
+    if (client.email && !String(client.email).endsWith('@order.local')) {
+      doc.text(`Email: ${client.email}`);
+    }
     if (project) {
       doc.text(`Proyek: ${project.title} (${project.project_code})`);
     }
@@ -160,14 +184,16 @@ export async function generateReceiptPdf({ invoice, client, project }) {
 
     doc.rect(50, doc.y, 495, 70).fillAndStroke('#F8FAFC', '#E2E8F0');
     const y = doc.y + 12;
-    doc.fillColor('#0F172A').fontSize(10).text(`Keterangan: ${invoice.description}`, 64, y);
+    doc.fillColor('#0F172A').fontSize(10).text(`Keterangan: ${invoice.description}`, 64, y, { width: 265 });
     doc.text(`Jenis Tagihan: ${String(invoice.invoice_type).toUpperCase()}`, 64, y + 18);
-    doc.text(`Metode Pembayaran: ${invoice.midtrans_payment_type || 'Midtrans'}`, 64, y + 36);
+    doc.text(`Metode Pembayaran: ${methodLabel}`, 64, y + 36);
     doc.fontSize(13).fillColor('#1D4ED8').text(`TOTAL DIBAYAR: ${formatIDR(invoice.amount)}`, 330, y + 18, { align: 'right', width: 200 });
 
     doc.moveDown(4);
     doc.fontSize(9).fillColor('#64748B').text(
-      'Dokumen ini diterbitkan secara otomatis oleh sistem penagihan KarsaKode Studio setelah verifikasi webhook Midtrans dan sah tanpa tanda tangan basah.'
+      isManual
+        ? 'Dokumen ini diterbitkan secara resmi oleh sistem penagihan UlinOde setelah pembayaran dikonfirmasi oleh admin dan sah tanpa tanda tangan basah.'
+        : 'Dokumen ini diterbitkan secara otomatis oleh sistem penagihan UlinOde setelah verifikasi webhook Midtrans dan sah tanpa tanda tangan basah.'
     );
 
     doc.end();

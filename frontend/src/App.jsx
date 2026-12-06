@@ -4,7 +4,6 @@ import {
   FolderKanban,
   CreditCard,
   FileText,
-  MessageSquare,
   Users,
   FileEdit,
   ShieldCheck,
@@ -17,7 +16,7 @@ import { DashboardShell } from './components/layout/DashboardShell';
 import { ScrollToTop } from './components/layout/ScrollToTop';
 import { NotFoundPage } from './pages/public/NotFoundPage';
 
-// Public & User Pages
+// Public Pages (tanpa perlu login — pesan langsung lanjut WhatsApp + Chatbot)
 import { HomePage } from './pages/public/HomePage';
 import { ServicesPage } from './pages/public/ServicesPage';
 import { PricingPage } from './pages/public/PricingPage';
@@ -27,17 +26,12 @@ import { ClientsPage } from './pages/public/ClientsPage';
 import { OrderPage } from './pages/public/OrderPage';
 import { BlogPage } from './pages/public/BlogPage';
 import { BlogDetailPage } from './pages/public/BlogDetailPage';
-import { ContactPage } from './pages/public/ContactPage';
 import { ProposalReviewPage } from './pages/public/ProposalReviewPage';
+import { PublicInvoicePayPage } from './pages/public/PublicInvoicePayPage';
 import { LegalPage } from './pages/public/LegalPage';
-import { LoginPage, RegisterPage, ResetPasswordPage } from './pages/auth/AuthPages';
+import { LoginPage, ResetPasswordPage } from './pages/auth/AuthPages';
 
-// Clean User Profile Pages (tanpa dashboard sidebar — 2 usecase bersih: User & Admin)
-import { UserProfilePage } from './pages/profile/UserProfilePage';
-import { PortalProjectDetail } from './pages/portal/PortalProjectDetail';
-import { PortalTickets } from './pages/portal/PortalTickets';
-
-// Admin Dashboard Pages
+// Admin Dashboard Pages (Manajemen Internal)
 import { AdminOverview } from './pages/admin/AdminOverview';
 import { AdminLeads } from './pages/admin/AdminLeads';
 import { AdminLeadDetail } from './pages/admin/AdminLeadDetail';
@@ -56,9 +50,8 @@ const ADMIN_NAV = [
   { to: '/admin', label: 'Ringkasan', icon: LayoutDashboard, end: true, roles: ['owner', 'admin'] },
   { to: '/admin/leads', label: 'Pesanan Masuk', icon: Users, roles: ['owner', 'admin', 'sales', 'pm'] },
   { to: '/admin/penawaran', label: 'Penawaran', icon: FileText, roles: ['owner', 'admin', 'sales', 'pm'] },
-  { to: '/admin/proyek', label: 'Proyek Berjalan', icon: FolderKanban, roles: ['owner', 'admin', 'sales', 'pm', 'developer'] },
+  { to: '/admin/proyek', label: 'Proyek Internal', icon: FolderKanban, roles: ['owner', 'admin', 'sales', 'pm', 'developer'] },
   { to: '/admin/tagihan', label: 'Tagihan', icon: CreditCard, roles: ['owner', 'admin', 'sales'] },
-  { to: '/admin/tiket', label: 'Pesan & Revisi', icon: MessageSquare, roles: ['owner', 'admin', 'sales', 'pm', 'developer'] },
   { to: '/admin/cms', label: 'Kelola Website', icon: FileEdit, roles: ['owner', 'admin', 'sales', 'pm'] },
   { to: '/admin/keamanan', label: 'Pengaturan & Tim', icon: ShieldCheck, roles: ['owner', 'admin', 'sales', 'pm', 'developer'] },
 ];
@@ -69,33 +62,26 @@ function AdminShellRoute() {
   return (
     <DashboardShell
       title="Dasbor Admin"
-      subtitle="Kelola pesanan masuk, penawaran, proyek, invoice Midtrans, CMS, tim, dan laporan"
+      subtitle="Manajemen pesanan masuk, proyek internal, penawaran, tagihan, CMS website, dan tim"
       navItems={visibleNav}
       badgeLabel={user?.role ? `Tim • ${user.role.toUpperCase()}` : 'Admin Internal'}
     />
   );
 }
 
-function ProtectedRoute({ children, staffOnly = false, reason = '' }) {
+function ProtectedRoute({ children, staffOnly = false }) {
   const { user, loading, isStaff } = useAuth();
   const location = useLocation();
   if (loading) {
-    return <div className="flex min-h-screen items-center justify-center text-sm text-slate-500">Memeriksa sesi...</div>;
+    return <div className="flex min-h-screen items-center justify-center bg-[#180F0A] text-sm text-stone-300">Memeriksa sesi admin...</div>;
   }
   if (!user) {
     const target = `${location.pathname}${location.search}`;
-    const params = new URLSearchParams();
-    if (target && target !== '/masuk' && target !== '/daftar') {
-      params.set('redirect', target);
-    }
-    if (reason) {
-      params.set('reason', reason);
-    }
-    const qs = params.toString();
-    return <Navigate to={qs ? `/masuk?${qs}` : '/masuk'} replace />;
+    const qs = target && target !== '/admin' && target !== '/admin/login' ? `?redirect=${encodeURIComponent(target)}` : '';
+    return <Navigate to={`/admin/login${qs}`} replace />;
   }
   if (staffOnly && !isStaff) {
-    return <Navigate to="/profil" replace />;
+    return <Navigate to="/" replace />;
   }
   return children;
 }
@@ -108,7 +94,7 @@ export default function App() {
           <BrowserRouter>
             <ScrollToTop />
             <Routes>
-              {/* Situs Publik + Halaman Profil Pembeli (User) */}
+              {/* Situs Publik (Tanpa Login — Pesan Langsung Lanjut WhatsApp + Chatbot) */}
               <Route element={<PublicLayout />}>
                 <Route path="/" element={<HomePage />} />
                 <Route path="/layanan" element={<ServicesPage />} />
@@ -117,80 +103,36 @@ export default function App() {
                 <Route path="/portofolio/:slug" element={<PortfolioDetailPage />} />
                 <Route path="/klien" element={<ClientsPage />} />
 
-                {/* Form Pemesanan & Biodata PT/Usaha — WAJIB Login / Daftar terlebih dahulu */}
-                <Route
-                  path="/pesan"
-                  element={
-                    <ProtectedRoute reason="order">
-                      <OrderPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/pesan/:slug"
-                  element={
-                    <ProtectedRoute reason="order">
-                      <OrderPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/kirim-brief"
-                  element={
-                    <ProtectedRoute reason="order">
-                      <OrderPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/checkout/:slug"
-                  element={
-                    <ProtectedRoute reason="order">
-                      <OrderPage />
-                    </ProtectedRoute>
-                  }
-                />
+                {/* Pemesanan Langsung Tanpa Login */}
+                <Route path="/pesan" element={<OrderPage />} />
+                <Route path="/pesan/:slug" element={<OrderPage />} />
+                <Route path="/kirim-brief" element={<OrderPage />} />
+                <Route path="/checkout/:slug" element={<OrderPage />} />
 
                 <Route path="/blog" element={<BlogPage />} />
                 <Route path="/blog/:slug" element={<BlogDetailPage />} />
-                <Route path="/kontak" element={<ContactPage />} />
                 <Route path="/penawaran/:token" element={<ProposalReviewPage />} />
+                <Route path="/bayar/:token" element={<PublicInvoicePayPage />} />
                 <Route path="/legal/:docType" element={<LegalPage />} />
-                <Route path="/masuk" element={<LoginPage />} />
-                <Route path="/daftar" element={<RegisterPage />} />
-                <Route path="/reset-password" element={<ResetPasswordPage />} />
 
-                {/* Halaman Profil User (tanpa dashboard sidebar) */}
-                <Route
-                  path="/profil"
-                  element={
-                    <ProtectedRoute>
-                      <UserProfilePage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/profil/proyek/:id"
-                  element={
-                    <ProtectedRoute>
-                      <PortalProjectDetail />
-                    </ProtectedRoute>
-                  }
-                />
-
-                {/* Redirect kompatibilitas untuk tautan /portal lama */}
-                <Route path="/portal" element={<Navigate to="/profil" replace />} />
-                <Route path="/portal/proyek" element={<Navigate to="/profil?tab=pesanan" replace />} />
-                <Route path="/portal/proyek/:id" element={<ProtectedRoute><PortalProjectDetail /></ProtectedRoute>} />
-                <Route path="/portal/penawaran" element={<Navigate to="/profil?tab=tagihan" replace />} />
-                <Route path="/portal/tagihan" element={<Navigate to="/profil?tab=tagihan" replace />} />
-                <Route path="/portal/tiket" element={<Navigate to="/profil?tab=pesan" replace />} />
-                <Route path="/portal/pengaturan" element={<Navigate to="/profil?tab=akun" replace />} />
+                {/* Redirect bersih untuk tautan lama */}
+                <Route path="/masuk" element={<Navigate to="/admin/login" replace />} />
+                <Route path="/reset-password" element={<Navigate to="/admin/reset-password" replace />} />
+                <Route path="/kontak" element={<Navigate to="/" replace />} />
+                <Route path="/daftar" element={<Navigate to="/pesan" replace />} />
+                <Route path="/profil" element={<Navigate to="/" replace />} />
+                <Route path="/profil/*" element={<Navigate to="/" replace />} />
+                <Route path="/portal" element={<Navigate to="/" replace />} />
+                <Route path="/portal/*" element={<Navigate to="/" replace />} />
 
                 <Route path="*" element={<NotFoundPage />} />
               </Route>
 
-              {/* Dasbor Admin Internal (Hanya untuk Pemilik / Tim) */}
+              {/* Autentikasi Khusus Admin / Tim (Standalone — terpisah dari layout situs publik) */}
+              <Route path="/admin/login" element={<LoginPage />} />
+              <Route path="/admin/reset-password" element={<ResetPasswordPage />} />
+
+              {/* Dasbor Manajemen Admin Internal */}
               <Route
                 path="/admin"
                 element={
@@ -209,7 +151,6 @@ export default function App() {
                 <Route path="proyek/:id" element={<AdminProjectDetail />} />
                 <Route path="tagihan" element={<AdminInvoices />} />
                 <Route path="tagihan/baru" element={<AdminInvoiceForm />} />
-                <Route path="tiket" element={<PortalTickets isAdminView />} />
                 <Route path="cms" element={<AdminCMS />} />
                 <Route path="cms/:type/baru" element={<AdminCMSEditor />} />
                 <Route path="cms/:type/:id/edit" element={<AdminCMSEditor />} />

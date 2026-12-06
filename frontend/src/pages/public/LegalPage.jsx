@@ -20,8 +20,8 @@ const DOCS = {
         p: 'Website ini tidak pernah memproses atau menyimpan nomor kartu kredit/debit maupun kredensial perbankan Anda. Seluruh pembayaran dilakukan di halaman terenkripsi Midtrans dan diverifikasi melalui tanda tangan webhook SHA-512.',
       },
       {
-        h: '4. Hak Ekspor & Hapus Akun',
-        p: 'Klien memiliki hak penuh untuk mengunduh salinan data pribadi maupun mengajukan penghapusan/anonimisasi akun kapan saja melalui menu Pengaturan di Portal Klien.',
+        h: '4. Hak Ekspor & Hapus Data',
+        p: 'Klien memiliki hak penuh untuk meminta salinan data pribadi maupun penghapusan data kapan saja melalui WhatsApp atau email resmi perusahaan kami.',
       },
     ],
   },
@@ -31,11 +31,11 @@ const DOCS = {
     sections: [
       {
         h: '1. Mekanisme Pemesanan',
-        p: 'Paket siap beli (Landing Page & Website Company Profile) dibayar penuh di muka via Midtrans. Proyek custom menggunakan dokumen penawaran resmi, kontrak PDF otomatis, dan pembayaran bertahap DP 40% – Termin 40% – Pelunasan 20%.',
+        p: 'Pesanan dimulai dari formulir pemesanan di website lalu dilanjutkan dengan diskusi dan konfirmasi melalui WhatsApp resmi tim kami untuk menyepakati lingkup kerja, nilai final, dan jadwal pembayaran.',
       },
       {
-        h: '2. Awal Pengerjaan & Milestone',
-        p: 'Jadwal pengerjaan dimulai secara resmi setelah pembayaran DP terverifikasi lunas oleh Midtrans. Setiap milestone harus ditinjau dan disetujui klien melalui Portal Klien sebelum lanjut ke tahap berikutnya.',
+        h: '2. Awal Pengerjaan & Tahapan',
+        p: 'Pengerjaan dimulai setelah pesanan disetujui bersama. Pembayaran DP atau pembayaran penuh dilakukan sesuai nilai dan jadwal yang disepakati, dan pembaruan progres serta preview hasil disampaikan langsung melalui WhatsApp.',
       },
       {
         h: '3. Kepemilikan Kode Sumber (HKI)',
@@ -43,7 +43,7 @@ const DOCS = {
       },
       {
         h: '4. Komisi Referral',
-        p: 'Pemberi referensi memperoleh komisi 10% dari nilai proyek pertama klien yang dirujuk, dicairkan setelah invoice pelunasan proyek tersebut berstatus lunas.',
+        p: 'Pemberi referensi memperoleh komisi sesuai ketentuan situs dari nilai proyek pertama klien yang dirujuk, dicairkan setelah pembayaran pelunasan proyek tersebut berstatus lunas.',
       },
     ],
   },
@@ -52,8 +52,8 @@ const DOCS = {
     updated: 'Versi 1.0 — 2026',
     sections: [
       {
-        h: '1. Revisi Tercatat di Portal Klien',
-        p: 'Setiap permintaan revisi wajib dicatat melalui fitur Persetujuan Milestone atau Tiket Revisi di Portal Klien agar perubahan lingkup terdokumentasi transparan bagi klien maupun developer.',
+        h: '1. Revisi Terdokumentasi Bersama Tim',
+        p: 'Setiap permintaan revisi wajar sesuai lingkup kerja dapat disampaikan langsung melalui WhatsApp resmi tim kami dan dicatat pada manajemen proyek internal agar perubahan tetap rapi dan terukur.',
       },
       {
         h: '2. Perubahan di Luar Lingkup (Change Request)',

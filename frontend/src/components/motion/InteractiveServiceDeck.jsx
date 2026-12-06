@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Globe, Smartphone, Layers, Palette, Shield, CheckCircle2, ArrowRight, Clock } from 'lucide-react';
-import { formatIDR } from '../../lib/format';
 import { EASE_PREMIUM } from './MotionPrimitives';
 
 const SERVICE_ICONS = {
@@ -62,7 +61,7 @@ export function InteractiveServiceDeck({ services = [] }) {
                 <p className="font-mono text-[10px] font-bold text-brand-600">0{idx + 1}</p>
                 <p className="truncate text-sm font-extrabold text-slate-900">{svc.title}</p>
                 <p className="hidden truncate text-xs text-slate-500 lg:block">
-                  Mulai {formatIDR(svc.starting_price)} • {svc.estimated_duration}
+                  {svc.estimated_duration}
                 </p>
               </div>
             </button>
@@ -96,6 +95,7 @@ export function InteractiveServiceDeck({ services = [] }) {
               </div>
 
               <h3 className="mt-5 text-2xl font-extrabold text-slate-900">{active.title}</h3>
+              <p className="mt-2 text-sm font-semibold text-brand-800">{active.short_description}</p>
               <p className="mt-2.5 text-sm leading-relaxed text-slate-600">{active.description}</p>
 
               <div className="mt-6">
@@ -119,18 +119,15 @@ export function InteractiveServiceDeck({ services = [] }) {
               </div>
             </div>
 
-            <div className="relative mt-8 flex flex-col justify-between gap-4 border-t border-slate-100 pt-6 sm:flex-row sm:items-center">
-              <div>
-                <p className="text-xs font-medium text-slate-500">Investasi mulai dari</p>
-                <p className="tabular-nums text-2xl font-extrabold text-[#1F1610]">
-                  {formatIDR(active.starting_price)}
-                </p>
+            <div className="relative mt-8 grid gap-4 border-t border-slate-100 pt-6">
+              <div className="max-w-md">
+                <p className="text-sm font-semibold text-slate-700">Lihat pilihan paket atau ceritakan kebutuhan Anda.</p>
               </div>
-              <div className="flex flex-wrap gap-2.5">
-                <Link to="/paket-harga" className="btn-secondary px-4 py-2.5 text-xs">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <Link to="/paket-harga" className="btn-secondary w-full justify-center px-4 py-2.5 text-xs">
                   Bandingkan Paket
                 </Link>
-                <Link to={`/pesan?kategori=${active.category}`} className="btn-primary px-5 py-2.5 text-xs">
+                <Link to={`/pesan?kategori=${active.category}`} className="btn-primary w-full justify-center px-4 py-2.5 text-xs">
                   Pesan Layanan Ini <ArrowRight className="h-4 w-4" />
                 </Link>
               </div>

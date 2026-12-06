@@ -3,7 +3,7 @@ import { useSite } from '../../context/SiteContext';
 
 export function DocumentHead({ title, description }) {
   const { settings } = useSite();
-  const brand = settings?.brand_name || 'KarsaKode Studio';
+  const brand = settings?.brand_name || 'UlinOde';
 
   useEffect(() => {
     document.title = title ? `${title} | ${brand}` : `${brand} — Jasa Pembuatan Web & Aplikasi Indonesia`;

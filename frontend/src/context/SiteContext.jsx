@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, useCallback } from 'rea
 import { api } from '../lib/api';
 
 const DEFAULT_SETTINGS = {
-  brand_name: 'KarsaKode Studio',
+  brand_name: 'UlinOde',
   legal_name: 'PT KarsaKode Teknologi Nusantara',
   tagline: 'Software House Indonesia',
   hero_badge: 'Software House Resmi Indonesia • Pembayaran Terverifikasi Midtrans',
@@ -11,8 +11,8 @@ const DEFAULT_SETTINGS = {
     'Dari landing page UMKM hingga aplikasi mobile dan sistem ERP perusahaan — dikerjakan langsung oleh tim internal kami dengan harga transparan, kontrak PDF resmi, dan progres yang mudah dipantau langsung di akun Anda.',
   email: 'halo@karsakode.id',
   sales_email: 'sales@karsakode.id',
-  whatsapp_number: '6281234567890',
-  phone_display: '+62 812-3456-7890',
+  whatsapp_number: '6285349994825',
+  phone_display: '+62 853-4999-4825',
   address: 'Jl. Jend. Sudirman Kav. 52-53, Jakarta Selatan 12190',
   business_hours: 'Senin–Jumat, 09.00–18.00 WIB',
   referral_commission_percent: 10,

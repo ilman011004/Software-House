@@ -11,16 +11,16 @@ import { EASE_PREMIUM } from '../../components/motion/MotionPrimitives';
 
 const FAQS = [
   {
-    q: 'Apakah saya harus langsung membayar saat memilih paket?',
-    a: 'Tidak. Anda cukup mengisi biodata usaha dan detail kebutuhan terlebih dahulu (gratis). Tim kami akan menghubungi Anda via WhatsApp dan mengirimkan penawaran resmi. Pembayaran baru dilakukan satu kali setelah Anda menyetujui penawaran.',
+    q: 'Apakah saya harus daftar akun atau langsung membayar saat memilih paket?',
+    a: 'Tidak perlu login dan tidak langsung bayar. Cukup isi kebutuhan singkat (gratis), lalu Anda langsung terhubung ke WhatsApp tim kami untuk diskusi dan kesepakatan.',
   },
   {
     q: 'Bagaimana metode & tahapan pembayarannya?',
-    a: 'Pembayaran diproses aman melalui Midtrans (QRIS, Virtual Account bank, E-Wallet, atau Kartu). Untuk paket kecil bisa dibayar lunas sekaligus, sedangkan proyek besar bisa bertahap (DP – Termin – Pelunasan).',
+    a: 'Bisa pilih bayar DP dulu (bertahap DP 40% – Termin 40% – Pelunasan 20%) atau langsung lunas 100%. Pembayaran aman melalui Midtrans (QRIS, Virtual Account, E-Wallet, Kartu) atau transfer resmi.',
   },
   {
     q: 'Bagaimana saya memantau progres pengerjaan & meminta revisi?',
-    a: 'Seluruh progres tahap demi tahap, kontrak PDF, file hasil, tagihan, hingga pesan revisi bisa Anda pantau langsung di halaman Profil akun Anda.',
+    a: 'Anda tidak perlu bolak-balik membuka website — tim kami rutin mengirim link preview, update progres, kontrak PDF, dan kwitansi langsung melalui WhatsApp Anda.',
   },
   {
     q: 'Apakah tersedia garansi setelah website selesai?',
@@ -56,7 +56,7 @@ export function PricingPage() {
             Pilih Paket &amp; <span className="text-brand-700">Pesan Website Anda</span>
           </h1>
           <p className="mt-3 max-w-2xl text-base text-slate-600">
-            Isi biodata usaha dan kebutuhan terlebih dahulu — pembayaran dilakukan satu kali lewat Midtrans setelah penawaran resmi disetujui.
+            Isi kebutuhan usaha Anda. Setelah pesanan disetujui, proyek mulai dikerjakan dan tagihan dibayar melalui Midtrans sesuai jadwal.
           </p>
 
           <div className="mt-8 inline-flex flex-wrap gap-1 rounded-full border border-slate-200 bg-white p-1.5 shadow-sm">
@@ -169,14 +169,11 @@ export function PricingPage() {
                         : 'btn-secondary w-full border-brand-300 text-brand-800 hover:bg-brand-50'
                     }
                   >
-                    {!user && <Lock className="h-3.5 w-3.5" />}
-                    {user ? 'Pesan Paket Ini' : 'Masuk & Pilih Paket Ini'}
+                    Pesan Paket Ini
                     <ArrowRight className="h-4 w-4" />
                   </Link>
                   <p className="mt-2 text-center text-[11px] text-slate-500">
-                    {user
-                      ? 'Isi biodata usaha dulu • Belum langsung bayar'
-                      : 'Wajib masuk / daftar akun terlebih dahulu'}
+                    Tanpa login • Isi singkat lalu lanjut WhatsApp
                   </p>
                 </div>
               </motion.div>
@@ -193,20 +190,20 @@ export function PricingPage() {
               <h3 className="text-lg font-extrabold text-slate-900">Skema Pembayaran Fleksibel</h3>
             </div>
             <p className="mt-2 text-sm text-slate-600">
-              Semua pembayaran dilakukan satu pintu melalui gerbang pembayaran resmi Midtrans setelah penawaran disepakati:
+              Pembayaran dilakukan setelah kesepakatan di WhatsApp. Setiap proyek dilengkapi kontrak PDF resmi dan bukti pembayaran.
             </p>
             <div className="mt-5 space-y-3 text-xs">
               <div className="rounded-xl bg-slate-50 p-4">
-                <p className="font-bold text-slate-900">Paket Website Cepat (Landing Page / Company Profile)</p>
-                <p className="mt-1 text-slate-600">Pembayaran lunas di awal atau DP 50% + Pelunasan 50% sesuai kesepakatan di penawaran.</p>
+                <p className="font-bold text-slate-900">Bayar Langsung Lunas (100%)</p>
+                <p className="mt-1 text-slate-600">Praktis 1x bayar penuh — cocok untuk Landing Page, Company Profile, atau paket standar tanpa tagihan lanjutan.</p>
               </div>
               <div className="rounded-xl bg-slate-50 p-4">
-                <p className="font-bold text-slate-900">Proyek Custom (Toko Online / Aplikasi Mobile / ERP)</p>
-                <p className="mt-1 text-slate-600">Pembayaran bertahap berbasis progres: <strong>DP 40%</strong> di awal, <strong>Termin 40%</strong> saat tahap utama disetujui, dan <strong>Pelunasan 20%</strong> saat serah terima.</p>
+                <p className="font-bold text-slate-900">Bayar DP Dulu (Bertahap)</p>
+                <p className="mt-1 text-slate-600">DP 40% di awal → Termin 40% saat fitur inti selesai → Pelunasan 20% sebelum Go-Live &amp; serah terima penuh.</p>
               </div>
             </div>
             <p className="mt-4 text-[11px] text-slate-500">
-              * Harga belum termasuk PPN bila berlaku. Harga final tercantum jelas pada dokumen penawaran resmi.
+              * Harga belum termasuk PPN bila berlaku. Nilai final dan jadwal pembayaran tercantum pada rincian pesanan dan tagihan.
             </p>
           </div>
 

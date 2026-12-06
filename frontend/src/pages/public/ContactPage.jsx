@@ -28,7 +28,7 @@ export function ContactPage() {
 
   return (
     <>
-      <DocumentHead title="Hubungi Kami" description="Hubungi tim KarsaKode Studio melalui formulir kontak, email, atau WhatsApp untuk konsultasi pembuatan web dan aplikasi." />
+      <DocumentHead title="Hubungi Kami" description="Hubungi tim UlinOde melalui formulir kontak, email, atau WhatsApp untuk konsultasi pembuatan web dan aplikasi." />
       <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8">
         <div className="grid gap-10 lg:grid-cols-12">
           <div className="lg:col-span-5 space-y-6">
